@@ -305,7 +305,7 @@ describe('ScoringRepository', () => {
   });
 
   describe('markSessionFailed', () => {
-    it('should update session status to FAILED when status is SCORING and return ok', async () => {
+    it('should update session status to FAILED when status is SUBMITTED or SCORING and return ok', async () => {
       updateManySessionMock.mockResolvedValue({ count: 1 });
 
       const result = await repository.markSessionFailed(
@@ -317,7 +317,9 @@ describe('ScoringRepository', () => {
       expect(updateManySessionMock).toHaveBeenCalledWith({
         where: {
           id: 1,
-          status: SessionStatus.SCORING,
+          status: {
+            in: [SessionStatus.SUBMITTED, SessionStatus.SCORING],
+          },
         },
         data: {
           status: SessionStatus.FAILED,

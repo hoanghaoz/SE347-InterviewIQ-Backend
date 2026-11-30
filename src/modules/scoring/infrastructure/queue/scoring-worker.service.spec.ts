@@ -814,6 +814,62 @@ describe('ScoringWorkerService', () => {
 
         expect(publishMock).not.toHaveBeenCalled();
       });
+
+      it('does not mark session FAILED or publish answer-failed when updateSessionStatus fails transiently before final retry', async () => {
+        const firstAttemptJob = {
+          ...mockJob,
+          retrycount: 0,
+          retrylimit: 3,
+        } as unknown as Job<ScoringJobData>;
+
+        findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+        updateSessionStatusMock.mockResolvedValue(
+          err(new Error('Failed to update session status.')),
+        );
+
+        await expect(
+          workerWithEventBus.handleJob(firstAttemptJob),
+        ).rejects.toThrow('Failed to update session status.');
+
+        expect(evaluateSessionMock).not.toHaveBeenCalled();
+        expect(markSessionFailedMock).not.toHaveBeenCalled();
+        expect(publishMock).not.toHaveBeenCalled();
+      });
+
+      it('marks SUBMITTED session FAILED and publishes answer-failed when updateSessionStatus fails on final retry', async () => {
+        const finalAttemptJob = {
+          ...mockJob,
+          retrycount: 3,
+          retrylimit: 3,
+        } as unknown as Job<ScoringJobData>;
+
+        findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+        updateSessionStatusMock.mockResolvedValue(
+          err(new Error('Failed to update session status.')),
+        );
+        markSessionFailedMock.mockResolvedValue(ok(undefined));
+
+        await expect(
+          workerWithEventBus.handleJob(finalAttemptJob),
+        ).rejects.toThrow('Failed to update session status.');
+
+        expect(evaluateSessionMock).not.toHaveBeenCalled();
+        expect(markSessionFailedMock).toHaveBeenCalledWith(
+          mockContext.id,
+          'Failed to update session status.',
+        );
+        expect(publishMock).toHaveBeenCalledTimes(1);
+        expect(publishMock).toHaveBeenCalledWith({
+          userId: mockUserId,
+          jobId: finalAttemptJob.id,
+          type: 'answer-failed',
+          payload: {
+            sessionId: mockSessionId,
+            error:
+              'Scoring failed due to an internal error. Please try again later.',
+          },
+        });
+      });
     });
 
     describe('telemetry', () => {

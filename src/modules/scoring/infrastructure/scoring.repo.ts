@@ -216,7 +216,9 @@ export class ScoringRepository implements IScoringRepository {
       await this.prisma.interviewSession.updateMany({
         where: {
           id: sessionId,
-          status: SessionStatus.SCORING,
+          status: {
+            in: [SessionStatus.SUBMITTED, SessionStatus.SCORING],
+          },
         },
         data: {
           status: SessionStatus.FAILED,
