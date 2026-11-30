@@ -57,4 +57,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 /generated/prisma
 
+# Live API test reports (contain runtime JWTs & Cloudinary signed params)
+docs/testing/artifacts/
+
 CLAUDE.md

@@ -1,0 +1,3559 @@
+{
+  "info": {
+    "_postman_id": "mockmate-live-api-collection-v1",
+    "name": "MockMate AI — Full Live API Suite (47 HTTP/SSE Endpoints)",
+    "description": "Sequential chained live API verification covering all 47 HTTP/SSE endpoints across Auth (with Mailpit OTP), User Profile, CV Upload/Parse (Cloudinary + LLM), Interview Sessions, Question Generation, Question Bank, Video Answers, Cheat Logs, pg-boss Scoring Queue, History/Stats/AI Insights, Security IDOR/RBAC, and Internal Guard.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00. Health & Error Envelope",
+      "item": [
+        {
+          "name": "00.1 Health Check (GET /)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ts = Date.now();",
+                  "pm.collectionVariables.set('runId', String(ts));",
+                  "pm.collectionVariables.set('userAEmail', 'qa.usera.' + ts + '@mockmate.local');",
+                  "pm.collectionVariables.set('userBEmail', 'qa.userb.' + ts + '@mockmate.local');",
+                  "pm.collectionVariables.set('userAPassword', 'Password123!');",
+                  "pm.collectionVariables.set('userAPasswordReset', 'ResetPass123!');",
+                  "pm.collectionVariables.set('userAPasswordChanged', 'ChangedPass123!');",
+                  "pm.collectionVariables.set('userBPassword', 'Password123!');",
+                  "pm.collectionVariables.set('cheatClientEventId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('regMailRetries', '0');",
+                  "pm.collectionVariables.set('resetMailRetries', '0');",
+                  "pm.collectionVariables.set('userBMailRetries', '0');",
+                  "pm.collectionVariables.set('poll1Attempts', '0');",
+                  "pm.collectionVariables.set('poll2Attempts', '0');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 and Hello World!', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.eql('Hello World!');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/"
+          }
+        },
+        {
+          "name": "00.2 Unknown Route Error Envelope (404 + Query Stripped)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns standard 404 ApiErrorResponse with query stripped', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.statusCode).to.eql(404);",
+                  "  pm.expect(json.code).to.eql('NOT_FOUND');",
+                  "  pm.expect(json.path).to.eql('/api/unknown-endpoint');",
+                  "  pm.expect(json.timestamp).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/unknown-endpoint?secret=123"
+          }
+        }
+      ]
+    },
+    {
+      "name": "01. Authentication & Mailpit OTP",
+      "item": [
+        {
+          "name": "01.1 Register User A (POST /api/auth/register)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns 200 and echoes registered email', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.email).to.eql(pm.collectionVariables.get('userAEmail'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"{{userAPassword}}\",\n  \"fullName\": \"QA Candidate A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.2 Resend Registration OTP Within Cooldown (429)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Enforces 60s resend cooldown with 429', () => {",
+                  "  pm.response.to.have.status(429);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.code).to.eql('TOO_MANY_REQUESTS');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register/resend",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.3 [Mailpit] Find Registration OTP Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function setNext(name) {",
+                  "  if (pm.execution && typeof pm.execution.setNextRequest === 'function') {",
+                  "    pm.execution.setNextRequest(name);",
+                  "  } else {",
+                  "    postman.setNextRequest(name);",
+                  "  }",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "const target = pm.collectionVariables.get('userAEmail').toLowerCase();",
+                  "const match = (json.messages || []).find((m) =>",
+                  "  (m.To || []).some((to) => (to.Address || '').toLowerCase() === target)",
+                  ");",
+                  "const retries = Number(pm.collectionVariables.get('regMailRetries') || 0) + 1;",
+                  "pm.collectionVariables.set('regMailRetries', String(retries));",
+                  "",
+                  "if (!match && retries < 6) {",
+                  "  setTimeout(() => {}, 500);",
+                  "  setNext(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('Found registration OTP email in Mailpit', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(match).to.be.an('object');",
+                  "    pm.expect(match.ID).to.be.a('string');",
+                  "  });",
+                  "  if (match) {",
+                  "    pm.collectionVariables.set('regMailId', match.ID);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/messages?limit=20"
+          }
+        },
+        {
+          "name": "01.4 [Mailpit] Extract Registration OTP Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const match = /\\b(\\d{6})\\b/.exec(json.Text || '');",
+                  "pm.test('Extracted 6-digit registration OTP', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(match).to.not.be.null;",
+                  "});",
+                  "if (match) {",
+                  "  const otp = match[1];",
+                  "  pm.collectionVariables.set('regOtp', otp);",
+                  "  pm.collectionVariables.set('wrongOtp', otp === '000000' ? '111111' : '000000');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/message/{{regMailId}}"
+          }
+        },
+        {
+          "name": "01.5a Verify Registration With Wrong OTP (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects wrong OTP with 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"otp\": \"{{wrongOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.5b Verify Registration With Valid OTP (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates account and returns tokens (201)', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.data.refreshToken).to.match(/^[0-9a-f]{64}$/);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"otp\": \"{{regOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.6 Login With Wrong Password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects wrong password with 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"WrongPassword999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.7 Login With Valid Password (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Logs in and issues tokens', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "  pm.expect(json.data.refreshToken).to.match(/^[0-9a-f]{64}$/);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('oldRefreshToken', json.data.refreshToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"{{userAPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.8 Refresh Token Rotation (POST /api/auth/refresh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const oldTok = pm.collectionVariables.get('oldRefreshToken');",
+                  "pm.test('Rotates refresh token and issues new access token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.refreshToken).to.match(/^[0-9a-f]{64}$/);",
+                  "  pm.expect(json.data.refreshToken).to.not.eql(oldTok);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.9 Reject Reused Revoked Refresh Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects already-rotated refresh token with 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{oldRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.10 Request Password Reset OTP (POST /api/auth/password/forgot)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns 200 generic message', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/forgot",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.11 [Mailpit] Find Password Reset OTP Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function setNext(name) {",
+                  "  if (pm.execution && typeof pm.execution.setNextRequest === 'function') {",
+                  "    pm.execution.setNextRequest(name);",
+                  "  } else {",
+                  "    postman.setNextRequest(name);",
+                  "  }",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "const target = pm.collectionVariables.get('userAEmail').toLowerCase();",
+                  "const regMailId = pm.collectionVariables.get('regMailId');",
+                  "const match = (json.messages || []).find((m) =>",
+                  "  m.ID !== regMailId &&",
+                  "  (m.To || []).some((to) => (to.Address || '').toLowerCase() === target)",
+                  ");",
+                  "const retries = Number(pm.collectionVariables.get('resetMailRetries') || 0) + 1;",
+                  "pm.collectionVariables.set('resetMailRetries', String(retries));",
+                  "",
+                  "if (!match && retries < 6) {",
+                  "  setTimeout(() => {}, 500);",
+                  "  setNext(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('Found password reset OTP email in Mailpit', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(match).to.be.an('object');",
+                  "    pm.expect(match.ID).to.be.a('string');",
+                  "  });",
+                  "  if (match) {",
+                  "    pm.collectionVariables.set('resetMailId', match.ID);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/messages?limit=20"
+          }
+        },
+        {
+          "name": "01.12 [Mailpit] Extract Password Reset OTP Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const match = /\\b(\\d{6})\\b/.exec(json.Text || '');",
+                  "pm.test('Extracted 6-digit password reset OTP', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(match).to.not.be.null;",
+                  "});",
+                  "if (match) {",
+                  "  pm.collectionVariables.set('resetOtp', match[1]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/message/{{resetMailId}}"
+          }
+        },
+        {
+          "name": "01.13 Verify Password Reset OTP (POST /api/auth/password/verify)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns 64-hex one-time resetToken', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.resetToken).to.match(/^[0-9a-f]{64}$/);",
+                  "});",
+                  "pm.collectionVariables.set('resetToken', json.data.resetToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"otp\": \"{{resetOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.14 Reset Password (POST /api/auth/password/reset)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Resets password successfully', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/reset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"resetToken\": \"{{resetToken}}\",\n  \"newPassword\": \"{{userAPasswordReset}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.15 Login With Reset Password (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Logs in with reset password', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"{{userAPasswordReset}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.16 Change Password (POST /api/auth/password/change)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Changes password and revokes refresh tokens', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/change",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userAPasswordReset}}\",\n  \"newPassword\": \"{{userAPasswordChanged}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.17 Login With Changed Password (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Logs in with changed password', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.refreshToken).to.match(/^[0-9a-f]{64}$/);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"{{userAPasswordChanged}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.18 Logout (POST /api/auth/logout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Logs out successfully', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.19 Refresh After Logout Rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects logged-out refresh token with 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(json.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "01.20 Login User A Active Session (For Folders 02-08)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Active User A session established', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', json.data.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"{{userAPasswordChanged}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. User Profile",
+      "item": [
+        {
+          "name": "02.1 Get Profile Unauthorized (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks unauthenticated profile access with 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "02.2 Get My Profile (GET /api/users/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns User A profile with UUID id', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.id).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.expect(json.data.email).to.eql(pm.collectionVariables.get('userAEmail'));",
+                  "  pm.expect(json.data.avatarUrl).to.be.null;",
+                  "});",
+                  "pm.collectionVariables.set('userAPublicId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "02.3 Update Profile Invalid Blank Name (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects blank fullName with 400 validation errors', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "  pm.expect(json.errors).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02.4 Update My Profile (PATCH /api/users/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Updates fullName successfully', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.fullName).to.eql('QA Candidate Updated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"QA Candidate Updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02.5 Upload Avatar Invalid MIME (PDF -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects non-image MIME type with 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/avatar",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-cv.pdf"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "02.6 Upload Avatar Valid PNG (POST /api/users/me/avatar)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Uploads valid PNG avatar to Cloudinary', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.avatarUrl).to.include('https://res.cloudinary.com/');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/me/avatar",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-avatar.png"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. CV Management & Parse",
+      "item": [
+        {
+          "name": "03.1 Create CV Signed Params (POST /api/cvs/signed-params)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns Cloudinary signed upload params', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.uploadUrl).to.include('https://api.cloudinary.com/');",
+                  "  pm.expect(json.data.signature).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.data.allowedFormats).to.eql('pdf');",
+                  "});",
+                  "pm.collectionVariables.set('cvUploadUrl', json.data.uploadUrl);",
+                  "pm.collectionVariables.set('cvApiKey', json.data.apiKey);",
+                  "pm.collectionVariables.set('cvTimestamp', String(json.data.timestamp));",
+                  "pm.collectionVariables.set('cvSignature', json.data.signature);",
+                  "pm.collectionVariables.set('cvCloudPublicId', json.data.cloudinaryPublicId);",
+                  "pm.collectionVariables.set('cvAssetFolder', json.data.assetFolder);",
+                  "pm.collectionVariables.set('cvAllowedFormats', json.data.allowedFormats);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/signed-params"
+          }
+        },
+        {
+          "name": "03.2 [Cloudinary] Direct Upload Main CV PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Cloudinary accepts signed PDF upload', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.public_id).to.eql(pm.collectionVariables.get('cvCloudPublicId'));",
+                  "  pm.expect(json.format).to.eql('pdf');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{cvUploadUrl}}",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-cv.pdf"
+                },
+                {
+                  "key": "api_key",
+                  "value": "{{cvApiKey}}",
+                  "type": "text"
+                },
+                {
+                  "key": "timestamp",
+                  "value": "{{cvTimestamp}}",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{{cvSignature}}",
+                  "type": "text"
+                },
+                {
+                  "key": "public_id",
+                  "value": "{{cvCloudPublicId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "asset_folder",
+                  "value": "{{cvAssetFolder}}",
+                  "type": "text"
+                },
+                {
+                  "key": "allowed_formats",
+                  "value": "{{cvAllowedFormats}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "03.3 Create CV Metadata (POST /api/cvs -> 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates CV record with PENDING status and no internal id', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.publicId).to.match(/^[0-9a-f-]{36}$/i);",
+                  "  pm.expect(json.data.parseStatus).to.eql('PENDING');",
+                  "  pm.expect(json.data).to.not.have.property('id');",
+                  "});",
+                  "pm.collectionVariables.set('cvId', json.data.publicId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"qa-backend-cv.pdf\",\n  \"cloudinaryPublicId\": \"{{cvCloudPublicId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03.4 Duplicate CV File Rejected (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects duplicate cloudinaryPublicId with 409', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(json.code).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"qa-backend-cv.pdf\",\n  \"cloudinaryPublicId\": \"{{cvCloudPublicId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03.5 List My CVs (GET /api/cvs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const cvId = pm.collectionVariables.get('cvId');",
+                  "pm.test('Lists CV summaries without leaking rawText or cloudinaryPublicId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data).to.be.an('array');",
+                  "  const found = json.data.find((c) => c.publicId === cvId);",
+                  "  pm.expect(found).to.be.an('object');",
+                  "  pm.expect(found).to.not.have.property('rawText');",
+                  "  pm.expect(found).to.not.have.property('cloudinaryPublicId');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs"
+          }
+        },
+        {
+          "name": "03.6 Get CV Detail (GET /api/cvs/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns CV detail', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.publicId).to.eql(pm.collectionVariables.get('cvId'));",
+                  "  pm.expect(json.data.parsedData).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}"
+          }
+        },
+        {
+          "name": "03.7 Parse CV With Real unpdf + LLM (POST /api/cvs/:id/parse)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Parses CV into COMPLETED status with structured parsedData', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.parseStatus).to.eql('COMPLETED');",
+                  "  pm.expect(json.data.failureReason).to.be.null;",
+                  "  pm.expect(json.data.parsedData).to.be.an('object');",
+                  "  pm.expect(json.data.parsedData.skills).to.be.an('object');",
+                  "  pm.expect(json.data.parsedData.experiences).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}/parse"
+          }
+        },
+        {
+          "name": "03.8 Update Parsed Data (PATCH /api/cvs/:id/parsed-data)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Updates parsedData and persists Newman tool skill', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.parsedData.skills.tools).to.include('Newman');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}/parsed-data",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"summary\": \"Backend engineer verified via live Newman API suite\",\n  \"skills\": {\n    \"languages\": [\n      \"TypeScript\",\n      \"JavaScript\",\n      \"SQL\"\n    ],\n    \"frameworks\": [\n      \"NestJS\",\n      \"Express\"\n    ],\n    \"databases\": [\n      \"PostgreSQL\",\n      \"Redis\"\n    ],\n    \"tools\": [\n      \"Docker\",\n      \"Git\",\n      \"Postman\",\n      \"Newman\"\n    ]\n  },\n  \"experiences\": [\n    {\n      \"company\": \"ABC Tech Solutions\",\n      \"position\": \"Backend Developer Intern\",\n      \"startDate\": \"2025-06\",\n      \"endDate\": \"2025-12\",\n      \"description\": \"Built NestJS APIs and optimized PostgreSQL queries.\",\n      \"technologies\": [\n        \"NestJS\",\n        \"PostgreSQL\",\n        \"Redis\"\n      ]\n    }\n  ],\n  \"education\": [\n    {\n      \"institution\": \"University of Information Technology\",\n      \"degree\": \"Software Engineering\",\n      \"graduationYear\": 2026\n    }\n  ],\n  \"projects\": [\n    {\n      \"name\": \"MockMate AI\",\n      \"description\": \"AI mock interview platform\",\n      \"role\": \"Backend Engineer\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03.9 [Disposable CV] Signed Params for CV #2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Signed params for CV #2', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.collectionVariables.set('cv2UploadUrl', json.data.uploadUrl);",
+                  "pm.collectionVariables.set('cv2ApiKey', json.data.apiKey);",
+                  "pm.collectionVariables.set('cv2Timestamp', String(json.data.timestamp));",
+                  "pm.collectionVariables.set('cv2Signature', json.data.signature);",
+                  "pm.collectionVariables.set('cv2CloudPublicId', json.data.cloudinaryPublicId);",
+                  "pm.collectionVariables.set('cv2AssetFolder', json.data.assetFolder);",
+                  "pm.collectionVariables.set('cv2AllowedFormats', json.data.allowedFormats);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/signed-params"
+          }
+        },
+        {
+          "name": "03.10 [Cloudinary] Direct Upload Disposable CV #2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cloudinary accepts CV #2 upload', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{cv2UploadUrl}}",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-cv.pdf"
+                },
+                {
+                  "key": "api_key",
+                  "value": "{{cv2ApiKey}}",
+                  "type": "text"
+                },
+                {
+                  "key": "timestamp",
+                  "value": "{{cv2Timestamp}}",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{{cv2Signature}}",
+                  "type": "text"
+                },
+                {
+                  "key": "public_id",
+                  "value": "{{cv2CloudPublicId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "asset_folder",
+                  "value": "{{cv2AssetFolder}}",
+                  "type": "text"
+                },
+                {
+                  "key": "allowed_formats",
+                  "value": "{{cv2AllowedFormats}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "03.11 [Disposable CV] Create CV #2 (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates disposable CV #2', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set('cv2Id', json.data.publicId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"temp-cv-v1.pdf\",\n  \"cloudinaryPublicId\": \"{{cv2CloudPublicId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03.12 [Disposable CV] Signed Params for Replacement File",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Signed params for replacement file', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.collectionVariables.set('cv2RepUploadUrl', json.data.uploadUrl);",
+                  "pm.collectionVariables.set('cv2RepApiKey', json.data.apiKey);",
+                  "pm.collectionVariables.set('cv2RepTimestamp', String(json.data.timestamp));",
+                  "pm.collectionVariables.set('cv2RepSignature', json.data.signature);",
+                  "pm.collectionVariables.set('cv2RepCloudPublicId', json.data.cloudinaryPublicId);",
+                  "pm.collectionVariables.set('cv2RepAssetFolder', json.data.assetFolder);",
+                  "pm.collectionVariables.set('cv2RepAllowedFormats', json.data.allowedFormats);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/signed-params"
+          }
+        },
+        {
+          "name": "03.13 [Cloudinary] Direct Upload Replacement File",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cloudinary accepts replacement PDF upload', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{cv2RepUploadUrl}}",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-cv.pdf"
+                },
+                {
+                  "key": "api_key",
+                  "value": "{{cv2RepApiKey}}",
+                  "type": "text"
+                },
+                {
+                  "key": "timestamp",
+                  "value": "{{cv2RepTimestamp}}",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{{cv2RepSignature}}",
+                  "type": "text"
+                },
+                {
+                  "key": "public_id",
+                  "value": "{{cv2RepCloudPublicId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "asset_folder",
+                  "value": "{{cv2RepAssetFolder}}",
+                  "type": "text"
+                },
+                {
+                  "key": "allowed_formats",
+                  "value": "{{cv2RepAllowedFormats}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "03.14 Replace CV File (PUT /api/cvs/:id/file)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Replaces CV file and resets parseStatus to PENDING', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.fileName).to.eql('temp-cv-v2.pdf');",
+                  "  pm.expect(json.data.parseStatus).to.eql('PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cv2Id}}/file",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"temp-cv-v2.pdf\",\n  \"cloudinaryPublicId\": \"{{cv2RepCloudPublicId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03.15 Delete Disposable CV #2 (DELETE /api/cvs/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Deletes CV #2', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cv2Id}}"
+          }
+        },
+        {
+          "name": "03.16 Deleted CV Returns 404 (GET /api/cvs/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Deleted CV returns 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cv2Id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Question Generation & Question Bank",
+      "item": [
+        {
+          "name": "04.1 Create Interview Session #1 (POST /api/interview-session)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates interview session #1 (201)', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.publicId).to.match(/^[0-9a-f-]{36}$/i);",
+                  "});",
+                  "pm.collectionVariables.set('session1Id', json.data.publicId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cvPublicId\": \"{{cvId}}\",\n  \"title\": \"QA Backend Engineer Mock #1\",\n  \"jobDescription\": \"Backend Engineer proficient in NestJS, TypeScript, PostgreSQL indexing, Redis caching, and Docker.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04.2 List Interview Sessions [Deprecated] (GET /api/interview-session)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const s1 = pm.collectionVariables.get('session1Id');",
+                  "pm.test('Lists sessions including session #1', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.items.some((i) => i.sessionPublicId === s1)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session?pageNumber=1&pageSize=10"
+          }
+        },
+        {
+          "name": "04.3 Generate 3 Questions (POST .../questions/generate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Generates exactly 3 questions', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.questions).to.be.an('array').with.lengthOf(3);",
+                  "});",
+                  "pm.collectionVariables.set('q1Id', json.data.questions[0].publicId);",
+                  "pm.collectionVariables.set('q2Id', json.data.questions[1].publicId);",
+                  "pm.collectionVariables.set('q3Id', json.data.questions[2].publicId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/questions/generate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04.4 Regenerate Question #3 as HARD (POST .../questions/:qId/regenerate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const q3Id = pm.collectionVariables.get('q3Id');",
+                  "pm.test('Regenerates question #3 in place with HARD difficulty', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.questions).to.have.lengthOf(3);",
+                  "  const q3 = json.data.questions.find((q) => q.publicId === q3Id);",
+                  "  pm.expect(q3).to.be.an('object');",
+                  "  pm.expect(q3.difficulty).to.eql('HARD');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/questions/{{q3Id}}/regenerate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"difficulty\": \"HARD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04.5 Get Session Questions (GET .../questions)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Retrieves all 3 session questions', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.questions).to.have.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/questions"
+          }
+        },
+        {
+          "name": "04.6 Save Session Questions to Question Bank (POST /api/question-bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Saves 3 new questions to bank', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.savedCount).to.eql(3);",
+                  "  pm.expect(json.data.skippedCount).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/question-bank",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionPublicId\": \"{{session1Id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04.7 Duplicate Save to Question Bank Skips Existing (POST /api/question-bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Deduplicates already-saved questions', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.savedCount).to.eql(0);",
+                  "  pm.expect(json.data.skippedCount).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/question-bank",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionPublicId\": \"{{session1Id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04.8 List Question Bank (GET /api/question-bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Lists 3 bank items', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.items).to.be.an('array').with.lengthOf(3);",
+                  "});",
+                  "pm.collectionVariables.set('bankItem1Id', json.data.items[0].id);",
+                  "pm.collectionVariables.set('bankItem2Id', json.data.items[1].id);",
+                  "pm.collectionVariables.set('bankItem3Id', json.data.items[2].id);",
+                  "pm.collectionVariables.set('bankFilterDomain', json.data.items[0].domain);",
+                  "pm.collectionVariables.set('bankFilterDifficulty', json.data.items[0].difficulty);",
+                  "const words = String(json.data.items[0].content || '')",
+                  "  .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')",
+                  "  .split(/\\s+/)",
+                  "  .filter((w) => w.length >= 3);",
+                  "pm.collectionVariables.set('bankSearchKeyword', encodeURIComponent(words[0] || 'a'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/question-bank?pageNumber=1&pageSize=10"
+          }
+        },
+        {
+          "name": "04.9 Filter Question Bank by Domain, Difficulty & Search",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const domain = pm.collectionVariables.get('bankFilterDomain');",
+                  "const difficulty = pm.collectionVariables.get('bankFilterDifficulty');",
+                  "pm.test('Returns filtered items matching domain and difficulty', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.items.length).to.be.at.least(1);",
+                  "  json.data.items.forEach((item) => {",
+                  "    pm.expect(item.domain).to.eql(domain);",
+                  "    pm.expect(item.difficulty).to.eql(difficulty);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/question-bank?domain={{bankFilterDomain}}&difficulty={{bankFilterDifficulty}}&search={{bankSearchKeyword}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Interview Session, Answer & Cheat Logs",
+      "item": [
+        {
+          "name": "05.1 Start Session #1 (POST /api/interview-session/:id/start)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Transitions session #1 to IN_PROGRESS', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.status).to.eql('IN_PROGRESS');",
+                  "  pm.expect(json.data.startedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/start"
+          }
+        },
+        {
+          "name": "05.2 Create Video Signed Params (POST .../answer/signed-params)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns Cloudinary video signed upload params', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.uploadUrl).to.include('/video/upload');",
+                  "  pm.expect(json.data.resourceType).to.eql('video');",
+                  "  pm.expect(json.data.overwrite).to.eql(false);",
+                  "});",
+                  "pm.collectionVariables.set('vid1UploadUrl', json.data.uploadUrl);",
+                  "pm.collectionVariables.set('vid1ApiKey', json.data.apiKey);",
+                  "pm.collectionVariables.set('vid1Timestamp', String(json.data.timestamp));",
+                  "pm.collectionVariables.set('vid1Signature', json.data.signature);",
+                  "pm.collectionVariables.set('vid1CloudPublicId', json.data.cloudinaryPublicId);",
+                  "pm.collectionVariables.set('vid1AllowedFormats', json.data.allowedFormats);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/questions/{{q1Id}}/answer/signed-params"
+          }
+        },
+        {
+          "name": "05.3 [Cloudinary] Direct Upload Answer MP4 Video",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Cloudinary accepts MP4 upload with valid video metadata', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.format).to.eql('mp4');",
+                  "  pm.expect(json.duration).to.be.above(0);",
+                  "  pm.expect(json.width).to.be.above(0);",
+                  "  pm.expect(json.height).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{vid1UploadUrl}}",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/sample-answer.mp4"
+                },
+                {
+                  "key": "api_key",
+                  "value": "{{vid1ApiKey}}",
+                  "type": "text"
+                },
+                {
+                  "key": "timestamp",
+                  "value": "{{vid1Timestamp}}",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{{vid1Signature}}",
+                  "type": "text"
+                },
+                {
+                  "key": "public_id",
+                  "value": "{{vid1CloudPublicId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "allowed_formats",
+                  "value": "{{vid1AllowedFormats}}",
+                  "type": "text"
+                },
+                {
+                  "key": "overwrite",
+                  "value": "false",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "05.4 Save Answer Q1 With Transcript & EmotionSummary (PUT .../answer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Saves answer with verified Cloudinary video URL and duration', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.videoUrl).to.include('https://res.cloudinary.com/');",
+                  "  pm.expect(json.data.durationSeconds).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/questions/{{q1Id}}/answer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cloudinaryPublicId\": \"{{vid1CloudPublicId}}\",\n  \"transcript\": \"Trong NestJS, Dependency Injection giúp tách biệt phụ thuộc giữa các lớp, tăng khả năng kiểm thử đơn vị bằng mock repository. Với PostgreSQL, tôi dùng EXPLAIN ANALYZE để phát hiện Seq Scan, đánh B-Tree hoặc Composite Index phù hợp, và kết hợp Redis caching để giảm độ trễ truy vấn.\",\n  \"emotionSummary\": {\n    \"sampleIntervalMs\": 2000,\n    \"sampleCount\": 10,\n    \"validSampleCount\": 9,\n    \"distribution\": {\n      \"positive\": 0.3,\n      \"neutral\": 0.65,\n      \"surprised\": 0.05\n    },\n    \"gazeAwayRatio\": 0.1,\n    \"dominant\": \"neutral\",\n    \"timeline\": [\n      {\n        \"t\": 0,\n        \"state\": \"neutral\",\n        \"gazeAway\": false\n      },\n      {\n        \"t\": 2,\n        \"state\": \"positive\",\n        \"gazeAway\": false\n      },\n      {\n        \"t\": 4,\n        \"state\": \"neutral\",\n        \"gazeAway\": false\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05.5 Record Cheat Log via REST (POST .../cheat-logs)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('cheatOccurredAt', new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Records cheat log (201) and updates summary', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.log.eventType).to.eql('TAB_SWITCH');",
+                  "  pm.expect(json.data.summary.totalCount).to.eql(1);",
+                  "  pm.expect(json.data.summary.countsByType.TAB_SWITCH).to.eql(1);",
+                  "});",
+                  "pm.collectionVariables.set('cheatLog1Id', json.data.log.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/cheat-logs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"TAB_SWITCH\",\n  \"occurredAt\": \"{{cheatOccurredAt}}\",\n  \"description\": \"Switched browser tab during Q1\",\n  \"clientEventId\": \"{{cheatClientEventId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05.6 Replay Same clientEventId (Cheat Log Idempotency)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Idempotent retry returns original log without duplicating', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.log.id).to.eql(pm.collectionVariables.get('cheatLog1Id'));",
+                  "  pm.expect(json.data.summary.totalCount).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/cheat-logs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"TAB_SWITCH\",\n  \"occurredAt\": \"{{cheatOccurredAt}}\",\n  \"description\": \"Retry after lost response\",\n  \"clientEventId\": \"{{cheatClientEventId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05.7 Get Cheat Logs (GET .../cheat-logs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Lists 1 recorded cheat log', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.logs).to.have.lengthOf(1);",
+                  "  pm.expect(json.data.summary.totalCount).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/cheat-logs"
+          }
+        },
+        {
+          "name": "05.8 Submit Session #1 (POST .../submit -> 202 QUEUED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Accepts submission (202) and enqueues pg-boss scoring job', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(json.data.status).to.eql('QUEUED');",
+                  "  pm.expect(json.data.jobId).to.match(/^[0-9a-f-]{36}$/i);",
+                  "});",
+                  "pm.collectionVariables.set('job1Id', json.data.jobId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session1Id}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cvPublicId\": \"{{cvId}}\",\n  \"totalQuestions\": 3,\n  \"durationSeconds\": 180\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Scoring Queue, Result & SSE Guard",
+      "item": [
+        {
+          "name": "06.1 Poll Scoring Job 1 Status (GET /api/scoring/jobs/:jobId/status)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function setNext(name) {",
+                  "  if (pm.execution && typeof pm.execution.setNextRequest === 'function') {",
+                  "    pm.execution.setNextRequest(name);",
+                  "  } else {",
+                  "    postman.setNextRequest(name);",
+                  "  }",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('Returns 200 and valid job status envelope', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.jobId).to.eql(pm.collectionVariables.get('job1Id'));",
+                  "});",
+                  "",
+                  "const status = json.data.status;",
+                  "const attempts = Number(pm.collectionVariables.get('poll1Attempts') || 0) + 1;",
+                  "pm.collectionVariables.set('poll1Attempts', String(attempts));",
+                  "",
+                  "if ((status === 'QUEUED' || status === 'PROCESSING') && attempts < 30) {",
+                  "  setTimeout(() => {}, 2000);",
+                  "  setNext(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('Scoring job #1 reached COMPLETED', () => {",
+                  "    pm.expect(status).to.eql('COMPLETED');",
+                  "    pm.expect(json.data.completedAt).to.be.a('string');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/jobs/{{job1Id}}/status"
+          }
+        },
+        {
+          "name": "06.2 Get Session #1 Scoring Result (Formula + EmotionTimeline)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const s = json.data.scores;",
+                  "const expectedOverall = Number(",
+                  "  (s.contentScore * 0.4 + s.relevanceScore * 0.4 + s.confidenceScore * 0.2).toFixed(1)",
+                  ");",
+                  "pm.test('Verifies weighted overallScore formula, AI summary & emotionTimeline', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(s.contentScore).to.be.within(0, 10);",
+                  "  pm.expect(s.relevanceScore).to.be.within(0, 10);",
+                  "  pm.expect(s.confidenceScore).to.be.within(0, 10);",
+                  "  pm.expect(s.overallScore).to.eql(expectedOverall);",
+                  "  pm.expect(json.data.summary.overallFeedback).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.data.summary.strengths).to.be.an('array');",
+                  "  pm.expect(json.data.summary.improvements).to.be.an('array');",
+                  "  pm.expect(json.data.summary.scoringModel).to.not.eql('rule-based');",
+                  "  pm.expect(json.data.emotionTimeline).to.be.an('array').with.lengthOf(3);",
+                  "  pm.expect(json.data.emotionTimeline[0].emotionSummary.dominant).to.eql('neutral');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/sessions/{{session1Id}}/result"
+          }
+        },
+        {
+          "name": "06.3 SSE Stream Unauthorized Guard (GET /api/scoring/stream -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects unauthenticated SSE connection with 401 (live 200 SSE verified by verify-realtime.mjs)', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/scoring/stream"
+          }
+        },
+        {
+          "name": "06.4 Generate AI Insight Requires >=2 Sessions (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects insight generation when completedSessions < 2', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(json.success).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/insight"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Session 2 (Bank + Rule-Based), History, Stats & Insights",
+      "item": [
+        {
+          "name": "07.1 Create Interview Session #2 (POST /api/interview-session)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates session #2 (201)', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set('session2Id', json.data.publicId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cvPublicId\": \"{{cvId}}\",\n  \"title\": \"QA Bank Session #2 (Rule-Based)\",\n  \"jobDescription\": \"Backend interview reusing question bank items.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07.2 Apply Bank Questions (POST .../questions/from-bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Populates 3 questions from bank', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.questions).to.have.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session2Id}}/questions/from-bank",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemPublicIds\": [\"{{bankItem1Id}}\", \"{{bankItem2Id}}\", \"{{bankItem3Id}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07.3 Start Session #2 (POST .../start)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Starts session #2', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session2Id}}/start"
+          }
+        },
+        {
+          "name": "07.4 Submit Empty Session #2 (Triggers Rule-Based Scoring -> 202)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Enqueues rule-based scoring job (202)', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(json.data.status).to.eql('QUEUED');",
+                  "});",
+                  "pm.collectionVariables.set('job2Id', json.data.jobId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interview-session/{{session2Id}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cvPublicId\": \"{{cvId}}\",\n  \"totalQuestions\": 3,\n  \"durationSeconds\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07.5 Poll Scoring Job 2 Status (Rule-Based)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function setNext(name) {",
+                  "  if (pm.execution && typeof pm.execution.setNextRequest === 'function') {",
+                  "    pm.execution.setNextRequest(name);",
+                  "  } else {",
+                  "    postman.setNextRequest(name);",
+                  "  }",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('Returns 200 for job #2 status', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const status = json.data.status;",
+                  "const attempts = Number(pm.collectionVariables.get('poll2Attempts') || 0) + 1;",
+                  "pm.collectionVariables.set('poll2Attempts', String(attempts));",
+                  "",
+                  "if ((status === 'QUEUED' || status === 'PROCESSING') && attempts < 20) {",
+                  "  setTimeout(() => {}, 2000);",
+                  "  setNext(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('Scoring job #2 reached COMPLETED', () => {",
+                  "    pm.expect(status).to.eql('COMPLETED');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/jobs/{{job2Id}}/status"
+          }
+        },
+        {
+          "name": "07.6 Verify Session #2 Rule-Based Score = 0",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Empty session scored 0 via rule-based model', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.scores.overallScore).to.eql(0);",
+                  "  pm.expect(json.data.summary.scoringModel).to.eql('rule-based');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/sessions/{{session2Id}}/result"
+          }
+        },
+        {
+          "name": "07.7 List Interview History With Filters (GET /api/interviews)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const s1Id = pm.collectionVariables.get('session1Id');",
+                  "pm.test('Returns 2 COMPLETED sessions with cheat flags on session #1', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.items).to.have.lengthOf(2);",
+                  "  const s1 = json.data.items.find((i) => i.id === s1Id);",
+                  "  pm.expect(s1).to.be.an('object');",
+                  "  pm.expect(s1.isFlagged).to.eql(true);",
+                  "  pm.expect(s1.cheatEventCount).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews?pageNumber=1&pageSize=10&status=COMPLETED&fromDate=2020-01-01T00:00:00.000Z&toDate=2030-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "name": "07.8 Get Interview History Detail (GET /api/interviews/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns full detail with questions, answers, score, summary & cheatLogs', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.status).to.eql('COMPLETED');",
+                  "  pm.expect(json.data.score).to.be.an('object');",
+                  "  pm.expect(json.data.summary).to.be.an('object');",
+                  "  pm.expect(json.data.questions).to.have.lengthOf(3);",
+                  "  pm.expect(json.data.questions[0].answer.transcript).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.data.isFlagged).to.eql(true);",
+                  "  pm.expect(json.data.cheatLogs).to.have.lengthOf(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/{{session1Id}}"
+          }
+        },
+        {
+          "name": "07.9 Get Interview Stats (GET /api/interviews/stats)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Computes stats, trend (2) and latest-vs-previous comparison delta', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.completedSessions).to.eql(2);",
+                  "  pm.expect(json.data.answeredQuestions).to.eql(1);",
+                  "  pm.expect(json.data.averages).to.be.an('object');",
+                  "  pm.expect(json.data.best.id).to.eql(pm.collectionVariables.get('session1Id'));",
+                  "  pm.expect(json.data.trend).to.have.lengthOf(2);",
+                  "  pm.expect(json.data.comparison.latest).to.be.an('object');",
+                  "  pm.expect(json.data.comparison.previous).to.be.an('object');",
+                  "  pm.expect(json.data.comparison.delta).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/stats?limit=10"
+          }
+        },
+        {
+          "name": "07.10 Get Insight Before Generation (GET /api/interviews/insight)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Shows canGenerate=true and insight=null before first POST', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.completedSessions).to.eql(2);",
+                  "  pm.expect(json.data.canGenerate).to.eql(true);",
+                  "  pm.expect(json.data.isStale).to.eql(false);",
+                  "  pm.expect(json.data.insight).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/insight"
+          }
+        },
+        {
+          "name": "07.11 Generate AI Insight (POST /api/interviews/insight)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Generates AI insight across 2 completed sessions', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.isStale).to.eql(false);",
+                  "  pm.expect(json.data.insight).to.be.an('object');",
+                  "  pm.expect(json.data.insight.basedOnSessionCount).to.eql(2);",
+                  "  pm.expect(json.data.insight.overallFeedback).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('insightGeneratedAt', json.data.insight.generatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/insight"
+          }
+        },
+        {
+          "name": "07.12 Refresh AI Insight Hits Cache (POST /api/interviews/insight)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns cached insight without re-calling LLM when history unchanged', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.insight.generatedAt).to.eql(",
+                  "    pm.collectionVariables.get('insightGeneratedAt')",
+                  "  );",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/insight"
+          }
+        },
+        {
+          "name": "07.13 Get Stored AI Insight (GET /api/interviews/insight)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns stored AI insight', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.insight.generatedAt).to.eql(",
+                  "    pm.collectionVariables.get('insightGeneratedAt')",
+                  "  );",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/insight"
+          }
+        },
+        {
+          "name": "07.14 Delete Question Bank Item (DELETE /api/question-bank/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Removes question from bank', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/question-bank/{{bankItem1Id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Security (IDOR / RBAC / Admin) & Internal Guard",
+      "item": [
+        {
+          "name": "08.1 Register Isolated User B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registers User B', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userBEmail}}\",\n  \"password\": \"{{userBPassword}}\",\n  \"fullName\": \"QA Candidate B\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08.2 [Mailpit] Find User B OTP Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function setNext(name) {",
+                  "  if (pm.execution && typeof pm.execution.setNextRequest === 'function') {",
+                  "    pm.execution.setNextRequest(name);",
+                  "  } else {",
+                  "    postman.setNextRequest(name);",
+                  "  }",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "const target = pm.collectionVariables.get('userBEmail').toLowerCase();",
+                  "const match = (json.messages || []).find((m) =>",
+                  "  (m.To || []).some((to) => (to.Address || '').toLowerCase() === target)",
+                  ");",
+                  "const retries = Number(pm.collectionVariables.get('userBMailRetries') || 0) + 1;",
+                  "pm.collectionVariables.set('userBMailRetries', String(retries));",
+                  "",
+                  "if (!match && retries < 6) {",
+                  "  setTimeout(() => {}, 500);",
+                  "  setNext(pm.info.requestName);",
+                  "} else {",
+                  "  pm.test('Found User B OTP email', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(match).to.be.an('object');",
+                  "  });",
+                  "  if (match) {",
+                  "    pm.collectionVariables.set('userBMailId', match.ID);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/messages?limit=20"
+          }
+        },
+        {
+          "name": "08.3 [Mailpit] Extract User B OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const match = /\\b(\\d{6})\\b/.exec(json.Text || '');",
+                  "pm.test('Extracted User B OTP', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(match).to.not.be.null;",
+                  "});",
+                  "if (match) {",
+                  "  pm.collectionVariables.set('userBOtp', match[1]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/message/{{userBMailId}}"
+          }
+        },
+        {
+          "name": "08.4 Verify User B Registration (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Creates User B and captures token', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('userBAccessToken', json.data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userBEmail}}\",\n  \"otp\": \"{{userBOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08.5 [IDOR] User B Cannot Read User A CV (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks foreign CV read with 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userBAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}"
+          }
+        },
+        {
+          "name": "08.6 [IDOR] User B Cannot Read User A Interview Detail (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks foreign interview read with 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userBAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/{{session1Id}}"
+          }
+        },
+        {
+          "name": "08.7 [IDOR] User B Cannot Read User A Scoring Job (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks foreign scoring job read with 403', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userBAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/jobs/{{job1Id}}/status"
+          }
+        },
+        {
+          "name": "08.8 [IDOR] User B Cannot Read User A Scoring Result (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks foreign scoring result read with 403', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userBAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/sessions/{{session1Id}}/result"
+          }
+        },
+        {
+          "name": "08.9 Login Admin Account (admin@mockmate.dev)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Admin logs in successfully', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('adminAccessToken', json.data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08.10 [RBAC Admin] Admin Can Read User A Scoring Job (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Admin accesses User A scoring job', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.jobId).to.eql(pm.collectionVariables.get('job1Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/jobs/{{job1Id}}/status"
+          }
+        },
+        {
+          "name": "08.11 [RBAC Admin] Admin Can Read User A Scoring Result (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Admin accesses User A scoring result', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.sessionId).to.eql(pm.collectionVariables.get('session1Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/scoring/sessions/{{session1Id}}/result"
+          }
+        },
+        {
+          "name": "08.12 [Internal Guard] GET /api/internal/llm-playground Blocked (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('LLM playground page is hidden when ENABLE_LLM_PLAYGROUND=false', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/internal/llm-playground"
+          }
+        },
+        {
+          "name": "08.13 [Internal Guard] POST /api/internal/llm-playground/run Blocked (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('LLM playground run is hidden when ENABLE_LLM_PLAYGROUND=false', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/internal/llm-playground/run",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"gemini\",\n  \"prompt\": \"ping\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08.14 [Cleanup] Delete User A Main CV (DELETE /api/cvs/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Deletes User A main CV and Cloudinary asset', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}"
+          }
+        },
+        {
+          "name": "08.15 [Snapshot Immutability] History Detail Intact After CV Delete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Session #1 remains readable with cv=null and scores/summary intact', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.cv).to.be.null;",
+                  "  pm.expect(json.data.score).to.be.an('object');",
+                  "  pm.expect(json.data.summary).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/interviews/{{session1Id}}"
+          }
+        }
+      ]
+    }
+  ]
+}

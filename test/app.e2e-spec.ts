@@ -4,6 +4,8 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { PG_BOSS_TOKEN } from './../src/modules/scoring/infrastructure/queue/pg-boss.provider';
+import { ErrorCode } from './../src/shared/common/errorCode';
+import { AllExceptionsFilter } from './../src/shared/common/exceptions.filter';
 import { PrismaService } from './../src/shared/infrastructure/database/prisma.service';
 import { RedisService } from './../src/shared/infrastructure/redis/redis.service';
 
@@ -55,6 +57,7 @@ describe('AppController (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
   });
 
@@ -68,5 +71,27 @@ describe('AppController (e2e)', () => {
       .get('/')
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('returns standard ApiErrorResponse envelope for unknown routes (404)', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/does-not-exist?debug=secret')
+      .expect(404);
+
+    const body = response.body as {
+      statusCode: number;
+      success: boolean;
+      code: string;
+      path: string;
+      timestamp: string;
+    };
+    expect(body).toMatchObject({
+      statusCode: 404,
+      success: false,
+      code: ErrorCode.NotFound,
+      path: '/api/does-not-exist',
+      timestamp: expect.any(String) as string,
+    });
+    expect(body.path).not.toContain('debug=secret');
   });
 });
