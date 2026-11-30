@@ -248,6 +248,37 @@ describe('AuthService', () => {
       expect(emailSender.sendOtp).toHaveBeenCalled();
     });
 
+    it('returns a safe InternalServerError without saving pending data when hashing the password fails', async () => {
+      passwordHasher.hash.mockResolvedValueOnce(
+        err(new Error('internal detail')),
+      );
+
+      const result = await service.registerAsync(request);
+
+      if (result.isOk()) throw new Error('Expected an error result');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to register user');
+      expect(result.error.message).not.toContain('internal detail');
+      expect(pendingStore.savePendingRegistration).not.toHaveBeenCalled();
+      expect(otpStore.saveOtp).not.toHaveBeenCalled();
+      expect(emailSender.sendOtp).not.toHaveBeenCalled();
+    });
+
+    it('returns a safe InternalServerError without saving or emailing the otp when hashing the otp fails', async () => {
+      passwordHasher.hash
+        .mockResolvedValueOnce(ok('hashed:Str0ngPass'))
+        .mockResolvedValueOnce(err(new Error('internal detail')));
+
+      const result = await service.registerAsync(request);
+
+      if (result.isOk()) throw new Error('Expected an error result');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to generate OTP');
+      expect(result.error.message).not.toContain('internal detail');
+      expect(otpStore.saveOtp).not.toHaveBeenCalled();
+      expect(emailSender.sendOtp).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['looking up the user', () => userRepository.getUserByEmail],
       ['checking the otp cooldown', () => otpStore.getRemainingTtl],
@@ -350,6 +381,7 @@ describe('AuthService', () => {
         () => pendingStore.findPendingRegistration,
       ],
       ['checking the otp cooldown', () => otpStore.getRemainingTtl],
+      ['hashing the otp', () => passwordHasher.hash],
       ['saving the otp', () => otpStore.saveOtp],
       ['sending the email', () => emailSender.sendOtp],
     ])(
@@ -535,6 +567,25 @@ describe('AuthService', () => {
       expect(userRepository.createUser).not.toHaveBeenCalled();
     });
 
+    it('still returns TooManyRequests and logs a warning when deleting the otp fails on the 5th wrong attempt', async () => {
+      passwordHasher.compare.mockResolvedValue(ok(false));
+      otpStore.incrementFailedAttempts.mockResolvedValue(ok(5));
+      otpStore.deleteOtp.mockResolvedValue(err(new Error('redis down')));
+
+      const result = await service.verifyRegistrationAsync(request);
+
+      if (result.isOk()) throw new Error('Expected an error result');
+      expect(result.error.code).toBe(ErrorCode.TooManyRequests);
+      expect(result.error.message).toBe(
+        'Too many attempts, please request a new OTP',
+      );
+      expect(loggerWarn).toHaveBeenCalled();
+      expect(userRepository.createUser).not.toHaveBeenCalled();
+      expect(
+        recorded.named('auth.otp.verify').map((m) => m.attributes.outcome),
+      ).toEqual(['locked']);
+    });
+
     it('returns BadRequest without creating a user when the pending registration expired', async () => {
       pendingStore.findPendingRegistration.mockResolvedValue(ok(null));
 
@@ -600,6 +651,9 @@ describe('AuthService', () => {
       if (result.isOk()) throw new Error('Expected an error result');
       expect(result.error.code).toBe(ErrorCode.InternalServerError);
       expect(result.error.message).not.toContain('internal detail');
+      expect(
+        recorded.named('auth.otp.verify').map((m) => m.attributes.outcome),
+      ).toEqual(['error']);
     });
   });
 
@@ -712,14 +766,18 @@ describe('AuthService', () => {
       expect(refreshTokenRepository.createRefreshToken).not.toHaveBeenCalled();
     });
 
-    it('counts successful and rejected logins by outcome', async () => {
+    it('counts successful, rejected and errored logins by outcome', async () => {
       await service.loginAsync(request);
-      passwordHasher.compare.mockResolvedValue(ok(false));
+      passwordHasher.compare.mockResolvedValueOnce(ok(false));
+      await service.loginAsync(request);
+      userRepository.getUserCredentialsByEmail.mockResolvedValueOnce(
+        err(new Error('db down')),
+      );
       await service.loginAsync(request);
 
       expect(
         recorded.named('auth.login').map((m) => m.attributes.outcome),
-      ).toEqual(['success', 'invalid_credentials']);
+      ).toEqual(['success', 'invalid_credentials', 'error']);
     });
 
     it('returns Unauthorized and issues no tokens when the password is wrong', async () => {
@@ -1108,12 +1166,27 @@ describe('AuthService', () => {
       expect(emailSender.sendPasswordResetOtp).toHaveBeenCalled();
     });
 
+    it('records the password_reset otp metric only when an otp email is sent', async () => {
+      userRepository.getUserByEmail.mockResolvedValueOnce(ok(null));
+      await service.requestPasswordResetAsync(request);
+
+      passwordResetOtpStore.getRemainingTtl.mockResolvedValueOnce(ok(250));
+      await service.requestPasswordResetAsync(request);
+
+      await service.requestPasswordResetAsync(request);
+
+      expect(
+        recorded.named('auth.otp.sent').map((m) => m.attributes.purpose),
+      ).toEqual(['password_reset']);
+    });
+
     it.each([
       ['looking up the user', () => userRepository.getUserByEmail],
       [
         'checking the otp cooldown',
         () => passwordResetOtpStore.getRemainingTtl,
       ],
+      ['hashing the otp', () => passwordHasher.hash],
       ['saving the otp', () => passwordResetOtpStore.saveOtp],
       ['sending the email', () => emailSender.sendPasswordResetOtp],
     ])(
@@ -1217,6 +1290,35 @@ describe('AuthService', () => {
       );
       expect(passwordResetOtpStore.deleteOtp).toHaveBeenCalledWith(email);
       expect(passwordResetTokenStore.saveResetToken).not.toHaveBeenCalled();
+    });
+
+    it('still returns TooManyRequests and logs a warning when deleting the otp fails on the 5th wrong attempt', async () => {
+      passwordHasher.compare.mockResolvedValue(ok(false));
+      passwordResetOtpStore.incrementFailedAttempts.mockResolvedValue(ok(5));
+      passwordResetOtpStore.deleteOtp.mockResolvedValue(
+        err(new Error('redis down')),
+      );
+
+      await expectError(
+        ErrorCode.TooManyRequests,
+        'Too many attempts, please request a new OTP',
+      );
+      expect(loggerWarn).toHaveBeenCalled();
+      expect(passwordResetTokenStore.saveResetToken).not.toHaveBeenCalled();
+    });
+
+    it('returns a safe InternalServerError and keeps the otp when counting a wrong attempt fails', async () => {
+      passwordHasher.compare.mockResolvedValue(ok(false));
+      passwordResetOtpStore.incrementFailedAttempts.mockResolvedValue(
+        err(new Error('internal detail')),
+      );
+
+      await expectError(ErrorCode.InternalServerError, 'Failed to verify OTP');
+      expect(passwordResetOtpStore.deleteOtp).not.toHaveBeenCalled();
+      expect(passwordResetTokenStore.saveResetToken).not.toHaveBeenCalled();
+      expect(
+        recorded.named('auth.otp.verify').map((m) => m.attributes.outcome),
+      ).toEqual(['error']);
     });
 
     it('still returns the token and logs a warning when cleaning up the otp fails', async () => {
@@ -1475,6 +1577,7 @@ describe('AuthService', () => {
 
     it.each([
       ['loading the user', () => userRepository.getUserCredentialsByPublicId],
+      ['comparing the current password', () => passwordHasher.compare],
       ['hashing the new password', () => passwordHasher.hash],
       ['updating the password', () => userRepository.updateUserPassword],
       [

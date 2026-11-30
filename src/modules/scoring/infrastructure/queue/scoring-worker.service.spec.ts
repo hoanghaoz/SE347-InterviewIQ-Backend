@@ -10,6 +10,7 @@ import { SessionStatus } from '../../../../../generated/prisma/enums';
 import type { Job, JobResult, PgBoss } from 'pg-boss';
 import { AppError, ErrorCode } from '../../../../shared/common/errorCode';
 import { recordMetrics } from '../../../../shared/telemetry/metric-recorder.testing';
+import * as telemetryMetrics from '../../../../shared/telemetry/metrics';
 import { ScoringJobData } from '../../application/dtos/scoring.request.dto';
 import {
   IScoringEventBus,
@@ -45,9 +46,20 @@ describe('ScoringWorkerService', () => {
       (jobs: Job<ScoringJobData>[]) => Promise<JobResult[]>,
     ]
   >();
+  const getQueueStatsMock = jest.fn<
+    Promise<
+      Array<{
+        queuedCount: number;
+        activeCount: number;
+        deferredCount: number;
+      }>
+    >,
+    [string]
+  >();
   const mockBoss = {
     createQueue: createQueueMock,
     work: workMock,
+    getQueueStats: getQueueStatsMock,
   } as unknown as PgBoss;
 
   const findSessionForScoringMock = jest.fn<
@@ -138,6 +150,7 @@ describe('ScoringWorkerService', () => {
   beforeEach(() => {
     createQueueMock.mockReset();
     workMock.mockReset();
+    getQueueStatsMock.mockReset();
     findSessionForScoringMock.mockReset();
     updateSessionStatusMock.mockReset();
     saveScoringResultMock.mockReset();
@@ -204,6 +217,41 @@ describe('ScoringWorkerService', () => {
         },
         expect.any(Function),
       );
+    });
+
+    it('registers queue depth gauge callback reporting queued, active, and deferred counts', async () => {
+      createQueueMock.mockResolvedValue(undefined);
+      workMock.mockResolvedValue('handler-id');
+      const gaugeSpy = jest
+        .spyOn(telemetryMetrics, 'registerObservableGauge')
+        .mockImplementation(() => undefined);
+
+      try {
+        await workerService.onModuleInit();
+
+        const depthCall = gaugeSpy.mock.calls.find(
+          (call) => call[0] === 'scoring.queue.depth',
+        );
+        expect(depthCall).toBeDefined();
+        const sample = depthCall![2];
+
+        getQueueStatsMock.mockResolvedValueOnce([
+          { queuedCount: 4, activeCount: 2, deferredCount: 1 },
+        ]);
+        const populated = await sample();
+        expect(getQueueStatsMock).toHaveBeenCalledWith('scoring-jobs');
+        expect(populated).toEqual([
+          { value: 4, attributes: { state: 'queued' } },
+          { value: 2, attributes: { state: 'active' } },
+          { value: 1, attributes: { state: 'deferred' } },
+        ]);
+
+        getQueueStatsMock.mockResolvedValueOnce([]);
+        const empty = await sample();
+        expect(empty).toEqual([]);
+      } finally {
+        gaugeSpy.mockRestore();
+      }
     });
 
     it('should settle batch jobs with perJobResults (completed, deadletter for non-retryable, failed for retryable)', async () => {
@@ -870,6 +918,105 @@ describe('ScoringWorkerService', () => {
           },
         });
       });
+
+      it('sanitizes InternalServerError AppError in answer-failed event on final retry', async () => {
+        const finalAttemptJob = {
+          ...mockJob,
+          retrycount: 3,
+          retrylimit: 3,
+        } as unknown as Job<ScoringJobData>;
+
+        findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+        updateSessionStatusMock.mockResolvedValue(ok(undefined));
+        evaluateSessionMock.mockResolvedValue(
+          err(
+            new AppError(
+              ErrorCode.InternalServerError,
+              'Sensitive upstream secret',
+            ),
+          ),
+        );
+        markSessionFailedMock.mockResolvedValue(ok(undefined));
+
+        await expect(
+          workerWithEventBus.handleJob(finalAttemptJob),
+        ).rejects.toThrow('Sensitive upstream secret');
+
+        expect(publishMock).toHaveBeenCalledTimes(1);
+        expect(publishMock).toHaveBeenCalledWith({
+          userId: mockUserId,
+          jobId: finalAttemptJob.id,
+          type: 'answer-failed',
+          payload: {
+            sessionId: mockSessionId,
+            error:
+              'Scoring failed due to an internal error. Please try again later.',
+          },
+        });
+      });
+
+      it('treats InterviewSummary validation errors as non-retryable and marks session FAILED immediately', async () => {
+        const firstAttemptJob = {
+          ...mockJob,
+          retrycount: 0,
+          retrylimit: 3,
+        } as unknown as Job<ScoringJobData>;
+
+        findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+        updateSessionStatusMock.mockResolvedValue(ok(undefined));
+        evaluateSessionMock.mockResolvedValue(
+          ok({ ...defaultEvaluation, overallFeedback: '   ' }),
+        );
+        markSessionFailedMock.mockResolvedValue(ok(undefined));
+
+        await expect(
+          workerWithEventBus.handleJob(firstAttemptJob),
+        ).rejects.toThrow('Overall feedback cannot be empty.');
+
+        expect(saveScoringResultMock).not.toHaveBeenCalled();
+        expect(markSessionFailedMock).toHaveBeenCalledWith(
+          mockContext.id,
+          'Overall feedback cannot be empty.',
+        );
+        expect(publishMock).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        [
+          'ValidationError by name',
+          Object.assign(new Error('Schema invalid'), {
+            name: 'ValidationError',
+          }),
+        ],
+        [
+          'error flagged with isNonRetryable',
+          Object.assign(new Error('Hard reject'), { isNonRetryable: true }),
+        ],
+      ])(
+        'marks session FAILED immediately on first attempt for %s',
+        async (_label, nonRetryableError) => {
+          const firstAttemptJob = {
+            ...mockJob,
+            retrycount: 0,
+            retrylimit: 3,
+          } as unknown as Job<ScoringJobData>;
+
+          findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+          updateSessionStatusMock.mockResolvedValue(ok(undefined));
+          evaluateSessionMock.mockRejectedValue(nonRetryableError);
+          markSessionFailedMock.mockResolvedValue(ok(undefined));
+
+          await expect(
+            workerWithEventBus.handleJob(firstAttemptJob),
+          ).rejects.toThrow(nonRetryableError.message);
+
+          expect(markSessionFailedMock).toHaveBeenCalledWith(
+            mockContext.id,
+            nonRetryableError.message,
+          );
+          expect(publishMock).toHaveBeenCalledTimes(1);
+        },
+      );
     });
 
     describe('telemetry', () => {

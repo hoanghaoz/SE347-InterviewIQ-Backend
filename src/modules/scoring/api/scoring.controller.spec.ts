@@ -1,9 +1,20 @@
 import { HttpException, HttpStatus, type MessageEvent } from '@nestjs/common';
+import {
+  GUARDS_METADATA,
+  HTTP_CODE_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+  SSE_METADATA,
+} from '@nestjs/common/constants';
+import { Reflector } from '@nestjs/core';
 import { err, ok } from 'neverthrow';
 import { Subject } from 'rxjs';
 import { CommonUserRole } from '../../../shared/common/commonEnum';
 import { AppError, ErrorCode } from '../../../shared/common/errorCode';
+import { JwtAuthGuard } from '../../../shared/common/jwt.guard';
 import type { JwtPayload } from '../../../shared/common/jwt.payload.interface';
+import { Roles } from '../../../shared/decorators/roles.decorator';
+import { RolesGuard } from '../../../shared/decorators/roles.guard';
 import { ScoringJobStatus } from '../domain/enums/scoring-enum';
 import { ScoringJobEvent } from '../application/interfaces/scoring-event.interface';
 import { IScoringService } from '../application/interfaces/scoring.service.interface';
@@ -313,6 +324,103 @@ describe('ScoringController', () => {
 
       jest.advanceTimersByTime(60_000);
       expect(received).toHaveLength(0);
+    });
+
+    it('stops heartbeat pings and detaches from event bus on client disconnect without closing the bus for other subscribers', () => {
+      const eventSubject = new Subject<ScoringJobEvent>();
+      streamUserEventsMock.mockReturnValue(eventSubject.asObservable());
+
+      const received1: MessageEvent[] = [];
+      const received2: MessageEvent[] = [];
+      const sub1 = controller
+        .streamScoringEvents(mockUser)
+        .subscribe((msg) => received1.push(msg));
+      const sub2 = controller
+        .streamScoringEvents(mockUser)
+        .subscribe((msg) => received2.push(msg));
+
+      sub1.unsubscribe();
+
+      const jobEvent: ScoringJobEvent = {
+        userId: mockUser.sub,
+        jobId: mockJobId,
+        type: 'answer-scored',
+        payload: {
+          sessionId: mockSessionId,
+          overallScore: 8.6,
+        },
+      };
+
+      jest.advanceTimersByTime(60_000);
+      eventSubject.next(jobEvent);
+
+      expect(received1).toHaveLength(0);
+      expect(eventSubject.closed).toBe(false);
+      expect(received2).toHaveLength(3);
+      expect(received2[0].type).toBe('ping');
+      expect(received2[1].type).toBe('ping');
+      expect(received2[2]).toEqual({
+        type: 'job-update',
+        data: jobEvent,
+      });
+
+      sub2.unsubscribe();
+      expect(eventSubject.observed).toBe(false);
+    });
+  });
+
+  describe('route metadata and guards', () => {
+    const reflector = new Reflector();
+    const prototype = ScoringController.prototype as unknown as Record<
+      string,
+      (...args: never[]) => unknown
+    >;
+    const routeNames = Object.getOwnPropertyNames(prototype).filter(
+      (name) =>
+        name !== 'constructor' &&
+        typeof prototype[name] === 'function' &&
+        Reflect.hasMetadata(METHOD_METADATA, prototype[name]),
+    );
+
+    it('exposes all 3 scoring routes', () => {
+      expect(routeNames.sort()).toEqual([
+        'getJobStatus',
+        'getSessionResult',
+        'streamScoringEvents',
+      ]);
+    });
+
+    it('does not attach @Roles at class level', () => {
+      expect(reflector.get(Roles, ScoringController)).toBeUndefined();
+    });
+
+    it.each(['getJobStatus', 'getSessionResult', 'streamScoringEvents'])(
+      '%s has method-level @Roles([ADMIN, USER]) and JwtAuthGuard/RolesGuard',
+      (routeName) => {
+        const handler = prototype[routeName];
+
+        expect(reflector.get(Roles, handler)).toEqual([
+          CommonUserRole.ADMIN,
+          CommonUserRole.USER,
+        ]);
+        expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([
+          JwtAuthGuard,
+          RolesGuard,
+        ]);
+        expect(Reflect.hasMetadata(PATH_METADATA, handler)).toBe(true);
+      },
+    );
+
+    it('declares HTTP 200 for REST endpoints and SSE metadata for streamScoringEvents', () => {
+      expect(
+        Reflect.getMetadata(HTTP_CODE_METADATA, prototype.getJobStatus),
+      ).toBe(HttpStatus.OK);
+      expect(
+        Reflect.getMetadata(HTTP_CODE_METADATA, prototype.getSessionResult),
+      ).toBe(HttpStatus.OK);
+      expect(
+        Reflect.getMetadata(SSE_METADATA, prototype.streamScoringEvents),
+      ).toBe(true);
     });
   });
 });

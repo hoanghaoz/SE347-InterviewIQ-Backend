@@ -1,3 +1,4 @@
+import { SCORING_LIMITS } from './constants/scoring.constants';
 import { FeedbackCategory } from './enums/scoring-enum';
 import { ScoringDomainError } from './errors/scoring-domain.error';
 import { validateScoringRubric } from './scoring-rubric.validator';
@@ -253,6 +254,152 @@ describe('validateScoringRubric', () => {
       expect(result.value.strengths).toHaveLength(5);
       expect(result.value.strengths[0].title).toBe('Điểm mạnh 1');
       expect(result.value.strengths[4].title).toBe('Điểm mạnh 5');
+    }
+  });
+
+  it('should reject non-array strengths and improvements with dedicated domain error codes', () => {
+    for (const invalidStrengths of ['not-an-array', null, {}]) {
+      const result = validateScoringRubric({
+        ...validPayload,
+        strengths: invalidStrengths,
+      });
+
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.errorCode).toBe(
+          ScoringDomainError.InvalidStrengths,
+        );
+      }
+    }
+
+    for (const invalidImprovements of ['not-an-array', null, 123]) {
+      const result = validateScoringRubric({
+        ...validPayload,
+        improvements: invalidImprovements,
+      });
+
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.errorCode).toBe(
+          ScoringDomainError.InvalidImprovements,
+        );
+      }
+    }
+  });
+
+  it('should reject Infinity and -Infinity scores', () => {
+    const posInf = validateScoringRubric({
+      ...validPayload,
+      contentScore: Number.POSITIVE_INFINITY,
+    });
+    expect(posInf.isErr()).toBe(true);
+    if (posInf.isErr()) {
+      expect(posInf.error.errorCode).toBe(ScoringDomainError.ScoreOutOfRange);
+    }
+
+    const negInf = validateScoringRubric({
+      ...validPayload,
+      confidenceScore: Number.NEGATIVE_INFINITY,
+    });
+    expect(negInf.isErr()).toBe(true);
+    if (negInf.isErr()) {
+      expect(negInf.error.errorCode).toBe(ScoringDomainError.ScoreOutOfRange);
+    }
+  });
+
+  it('should skip non-object items, fallback non-string categories, and cap improvements at maxFeedbackItems', () => {
+    const manyImprovements = Array.from({ length: 7 }, (_, i) => ({
+      category: i === 0 ? 123 : 'COMMUNICATION',
+      title: `Cần cải thiện ${i + 1}`,
+      description: `Chi tiết cải thiện ${i + 1}`,
+      suggestion: i === 0 ? '   ' : `Gợi ý ${i + 1}`,
+    }));
+
+    const result = validateScoringRubric({
+      ...validPayload,
+      strengths: [
+        null,
+        'raw string',
+        42,
+        {
+          category: 123,
+          title: 'Điểm mạnh hợp lệ',
+          description: 'Mô tả hợp lệ',
+        },
+      ],
+      improvements: [
+        null,
+        'raw',
+        { category: 'COMMUNICATION', title: '   ', description: 'Valid' },
+        { category: 'COMMUNICATION', title: 'Valid', description: '<b> </b>' },
+        ...manyImprovements,
+      ],
+    });
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) {
+      expect(result.value.strengths).toEqual([
+        {
+          category: FeedbackCategory.COMMUNICATION,
+          title: 'Điểm mạnh hợp lệ',
+          description: 'Mô tả hợp lệ',
+        },
+      ]);
+      expect(result.value.improvements).toHaveLength(
+        SCORING_LIMITS.maxFeedbackItems,
+      );
+      expect(result.value.improvements[0]).toEqual({
+        category: FeedbackCategory.COMMUNICATION,
+        title: 'Cần cải thiện 1',
+        description: 'Chi tiết cải thiện 1',
+      });
+      expect(result.value.improvements[0]).not.toHaveProperty('suggestion');
+      expect(result.value.improvements[1].suggestion).toBe('Gợi ý 2');
+      expect(result.value.improvements[4].title).toBe('Cần cải thiện 5');
+    }
+  });
+
+  it('should truncate rubric text fields to their configured maximum lengths', () => {
+    const result = validateScoringRubric({
+      ...validPayload,
+      overallFeedback: 'a'.repeat(SCORING_LIMITS.maxOverallFeedbackChars + 50),
+      strengths: [
+        {
+          category: 'TECHNICAL_KNOWLEDGE',
+          title: 't'.repeat(SCORING_LIMITS.maxItemTitleChars + 20),
+          description: 'd'.repeat(SCORING_LIMITS.maxItemDescriptionChars + 20),
+        },
+      ],
+      improvements: [
+        {
+          category: 'COMMUNICATION',
+          title: 'i'.repeat(SCORING_LIMITS.maxItemTitleChars + 20),
+          description: 'm'.repeat(SCORING_LIMITS.maxItemDescriptionChars + 20),
+          suggestion: 's'.repeat(SCORING_LIMITS.maxItemSuggestionChars + 20),
+        },
+      ],
+    });
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) {
+      expect(result.value.overallFeedback).toHaveLength(
+        SCORING_LIMITS.maxOverallFeedbackChars,
+      );
+      expect(result.value.strengths[0].title).toHaveLength(
+        SCORING_LIMITS.maxItemTitleChars,
+      );
+      expect(result.value.strengths[0].description).toHaveLength(
+        SCORING_LIMITS.maxItemDescriptionChars,
+      );
+      expect(result.value.improvements[0].title).toHaveLength(
+        SCORING_LIMITS.maxItemTitleChars,
+      );
+      expect(result.value.improvements[0].description).toHaveLength(
+        SCORING_LIMITS.maxItemDescriptionChars,
+      );
+      expect(result.value.improvements[0].suggestion).toHaveLength(
+        SCORING_LIMITS.maxItemSuggestionChars,
+      );
     }
   });
 });
