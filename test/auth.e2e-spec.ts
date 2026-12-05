@@ -208,7 +208,7 @@ describe('AuthController (e2e)', () => {
   const changePasswordRoute = '/api/auth/password/change';
   const body = {
     email: 'new.user@example.com',
-    password: 'Str0ngPass',
+    password: 'Str0ngPass!',
     fullName: 'Nguyen Van A',
   };
 
@@ -402,6 +402,29 @@ describe('AuthController (e2e)', () => {
         expect.arrayContaining(['email', 'password', 'fullName']),
       );
       expect(JSON.stringify(response.body)).not.toContain('short');
+    });
+
+    it('rejects a weak password with one message per missing rule and sends no OTP', async () => {
+      const response = await register({
+        ...body,
+        password: 'weakpassword',
+      }).expect(400);
+
+      const errors = (
+        response.body as { errors: { field: string; messages: string[] }[] }
+      ).errors;
+      expect(errors).toEqual([
+        {
+          field: 'password',
+          messages: expect.arrayContaining([
+            'Password must contain at least one uppercase letter',
+            'Password must contain at least one number',
+            'Password must contain at least one special character',
+          ]) as string[],
+        },
+      ]);
+      expect(JSON.stringify(response.body)).not.toContain('weakpassword');
+      expect(mailer.sent).toHaveLength(0);
     });
   });
 
@@ -1147,7 +1170,7 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('POST /api/auth/password/reset', () => {
-    const newPassword = 'N3wStr0ngPass';
+    const newPassword = 'N3wStr0ngPass!';
     const invalidResetToken =
       'Invalid or expired reset token, please request a new OTP';
     const loginWith = (password: string) =>
@@ -1205,7 +1228,7 @@ describe('AuthController (e2e)', () => {
       const response = await resetPassword({
         email: body.email,
         resetToken,
-        newPassword: 'An0therPass',
+        newPassword: 'An0therPass!',
       }).expect(400);
 
       expect(response.body).toMatchObject({
@@ -1293,7 +1316,7 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('POST /api/auth/password/change', () => {
-    const newPassword = 'N3wStr0ngPass';
+    const newPassword = 'N3wStr0ngPass!';
 
     it('changes the password of the logged-in user and revokes every refresh token', async () => {
       const accessToken = await createAccountAndLogIn();
