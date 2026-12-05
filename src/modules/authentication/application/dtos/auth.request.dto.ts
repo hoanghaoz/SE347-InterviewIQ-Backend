@@ -5,8 +5,8 @@ import {
   IsString,
   Matches,
   MaxLength,
-  MinLength,
 } from 'class-validator';
+import { IsPasswordPolicy } from './password-policy.decorator';
 
 export class RegisterDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -16,10 +16,7 @@ export class RegisterDto {
   @IsNotEmpty({ message: 'Email is required' })
   email!: string;
 
-  @IsString({ message: 'Password must be a string' })
-  @IsNotEmpty({ message: 'Password is required' })
-  @MinLength(8, { message: 'Password must be at least 8 characters' })
-  @MaxLength(72, { message: 'Password must not exceed 72 characters' })
+  @IsPasswordPolicy('Password')
   password!: string;
 
   @Transform(({ value }: { value: unknown }) =>
@@ -112,11 +109,7 @@ export class ResetPasswordDto {
   @Matches(/^[0-9a-f]{64}$/, { message: 'Invalid reset token format' })
   resetToken!: string;
 
-  // Cùng luật với mật khẩu lúc đăng ký
-  @IsString({ message: 'New password must be a string' })
-  @IsNotEmpty({ message: 'New password is required' })
-  @MinLength(8, { message: 'New password must be at least 8 characters' })
-  @MaxLength(72, { message: 'New password must not exceed 72 characters' })
+  @IsPasswordPolicy('New password')
   newPassword!: string;
 }
 
@@ -138,10 +131,6 @@ export class ChangePasswordDto {
   @MaxLength(72, { message: 'Current password must not exceed 72 characters' })
   currentPassword!: string;
 
-  // Cùng luật với mật khẩu lúc đăng ký
-  @IsString({ message: 'New password must be a string' })
-  @IsNotEmpty({ message: 'New password is required' })
-  @MinLength(8, { message: 'New password must be at least 8 characters' })
-  @MaxLength(72, { message: 'New password must not exceed 72 characters' })
+  @IsPasswordPolicy('New password')
   newPassword!: string;
 }
