@@ -33,6 +33,7 @@ describe('InterviewHistoryController (e2e)', () => {
   const getInterviewStatsAsync = jest.fn();
   const getInsightAsync = jest.fn();
   const generateInsightAsync = jest.fn();
+  const deleteInterviewAsync = jest.fn();
 
   const userPublicId = '00000000-0000-4000-8000-000000000001';
   const sessionPublicId = '00000000-0000-4000-8000-000000000003';
@@ -200,6 +201,7 @@ describe('InterviewHistoryController (e2e)', () => {
     getInterviewStatsAsync.mockReset();
     getInsightAsync.mockReset();
     generateInsightAsync.mockReset();
+    deleteInterviewAsync.mockReset();
 
     const module = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'test-secret' })],
@@ -209,7 +211,11 @@ describe('InterviewHistoryController (e2e)', () => {
         RolesGuard,
         {
           provide: IInterviewHistoryService,
-          useValue: { getInterviewHistoryAsync, getInterviewAsync },
+          useValue: {
+            getInterviewHistoryAsync,
+            getInterviewAsync,
+            deleteInterviewAsync,
+          },
         },
         {
           provide: IInterviewStatsService,
@@ -721,6 +727,55 @@ describe('InterviewHistoryController (e2e)', () => {
         userPublicId,
         sessionPublicId,
       );
+    });
+  });
+
+  describe('DELETE /api/interviews/:id', () => {
+    const remove = (id: string) =>
+      request(app.getHttpServer())
+        .delete(`${route}/${id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+    it('deletes the interview of the token owner', async () => {
+      deleteInterviewAsync.mockResolvedValue(ok(undefined));
+
+      const response = await remove(sessionPublicId).expect(200);
+
+      expect(response.body).toMatchObject({
+        statusCode: 200,
+        success: true,
+        data: null,
+        message: 'Interview deleted',
+      });
+      expect(deleteInterviewAsync).toHaveBeenCalledWith(
+        userPublicId,
+        sessionPublicId,
+      );
+    });
+
+    it('returns 401 without a bearer token', async () => {
+      await request(app.getHttpServer())
+        .delete(`${route}/${sessionPublicId}`)
+        .expect(401);
+      expect(deleteInterviewAsync).not.toHaveBeenCalled();
+    });
+
+    it('rejects a non-UUID id', async () => {
+      await remove('not-a-uuid').expect(400);
+      expect(deleteInterviewAsync).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [404, ErrorCode.NotFound],
+      [409, ErrorCode.Conflict],
+    ])('maps the service error to %i', async (status, code) => {
+      deleteInterviewAsync.mockResolvedValue(
+        err(new AppError(code, 'Cannot delete')),
+      );
+
+      const response = await remove(sessionPublicId).expect(status);
+
+      expect(response.body).toMatchObject({ success: false, code });
     });
   });
 });

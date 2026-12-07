@@ -27,6 +27,7 @@ describe('HistoryInsightRepository', () => {
   const completedWhere = {
     user: { publicId: userPublicId },
     status: 'COMPLETED',
+    deletedAt: null,
   };
 
   const INSIGHT_SELECT = {

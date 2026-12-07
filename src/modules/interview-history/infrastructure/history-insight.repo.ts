@@ -75,6 +75,7 @@ function completedSessionsOf(userPublicId: string) {
   return {
     user: { publicId: userPublicId },
     status: SessionStatus.COMPLETED,
+    deletedAt: null,
   };
 }
 

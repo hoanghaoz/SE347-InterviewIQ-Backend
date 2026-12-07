@@ -60,7 +60,7 @@ export class ScoringRepository implements IScoringRepository {
   ): Promise<Result<SessionScoringContext | null, Error>> {
     try {
       const session = await this.prisma.interviewSession.findUnique({
-        where: { publicId: sessionPublicId },
+        where: { publicId: sessionPublicId, deletedAt: null },
         include: {
           cv: true,
           questions: {
@@ -239,7 +239,7 @@ export class ScoringRepository implements IScoringRepository {
   ): Promise<Result<ScoringResult | null, Error>> {
     try {
       const session = await this.prisma.interviewSession.findUnique({
-        where: { publicId: sessionPublicId },
+        where: { publicId: sessionPublicId, deletedAt: null },
         include: {
           score: true,
           interviewSummary: true,
@@ -298,6 +298,7 @@ export class ScoringRepository implements IScoringRepository {
       const session = await this.prisma.interviewSession.findUnique({
         where: {
           publicId: sessionPublicId,
+          deletedAt: null,
         },
         select: {
           userId: true,

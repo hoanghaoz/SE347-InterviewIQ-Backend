@@ -139,6 +139,7 @@ export class QuestionBankRepository implements IQuestionBankRepository {
         where: {
           publicId: sessionPublicId,
           user: { publicId: userPublicId },
+          deletedAt: null,
         },
         select: {
           questions: {

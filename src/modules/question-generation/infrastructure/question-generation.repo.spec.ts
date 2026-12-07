@@ -90,7 +90,11 @@ describe('QuestionGenerationRepository', () => {
       });
       expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { publicId: 's-1', user: { publicId: 'u-1' } },
+          where: {
+            publicId: 's-1',
+            user: { publicId: 'u-1' },
+            deletedAt: null,
+          },
         }),
       );
     });
@@ -135,7 +139,7 @@ describe('QuestionGenerationRepository', () => {
       const result = await repository.replaceQuestions(7, generated);
 
       expect(updateMany).toHaveBeenCalledWith({
-        where: { id: 7, status: 'CREATED' },
+        where: { id: 7, status: 'CREATED', deletedAt: null },
         data: { totalQuestions: 2 },
       });
       expect(deleteMany).toHaveBeenCalledWith({ where: { sessionId: 7 } });
@@ -242,7 +246,7 @@ describe('QuestionGenerationRepository', () => {
       const result = await repository.replaceQuestion(7, 'q-2', replacement);
 
       expect(updateMany).toHaveBeenCalledWith({
-        where: { id: 7, status: 'CREATED' },
+        where: { id: 7, status: 'CREATED', deletedAt: null },
         data: { status: 'CREATED' },
       });
       expect(updateQuestion).toHaveBeenCalledWith({

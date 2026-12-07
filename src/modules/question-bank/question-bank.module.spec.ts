@@ -180,7 +180,7 @@ describe('QuestionBankModule', () => {
         ],
       });
       expect(tx.interviewSession.updateMany).toHaveBeenCalledWith({
-        where: { id: 7, status: 'CREATED' },
+        where: { id: 7, status: 'CREATED', deletedAt: null },
         data: { totalQuestions: 3 },
       });
     } finally {

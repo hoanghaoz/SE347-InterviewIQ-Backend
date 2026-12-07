@@ -194,7 +194,11 @@ describe('QuestionBankRepository', () => {
       );
       if (result.isErr()) throw result.error;
       expect(findSession).toHaveBeenCalledWith({
-        where: { publicId: 'session-1', user: { publicId: 'user-1' } },
+        where: {
+          publicId: 'session-1',
+          user: { publicId: 'user-1' },
+          deletedAt: null,
+        },
         select: {
           questions: {
             orderBy: { orderIndex: 'asc' },

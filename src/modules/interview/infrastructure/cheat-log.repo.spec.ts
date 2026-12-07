@@ -40,7 +40,11 @@ describe('CheatLogRepository', () => {
 
       expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { publicId: 'session', user: { publicId: 'user' } },
+          where: {
+            publicId: 'session',
+            user: { publicId: 'user' },
+            deletedAt: null,
+          },
         }),
       );
       expect(result._unsafeUnwrap()).toEqual({

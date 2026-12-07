@@ -4,6 +4,7 @@ import {
   CommonCheatEventType,
   CommonSessionStatus,
 } from '../../../interview/domain/enums/interview-enum';
+import { InterviewDeleteConflictError } from '../../../interview/domain/errors/interview-domain.error';
 import {
   QuestionDifficulty,
   QuestionDomain,
@@ -19,6 +20,7 @@ describe('InterviewHistoryService', () => {
   const interviewHistoryRepo = {
     getInterviewHistory: jest.fn(),
     getInterviewDetail: jest.fn(),
+    deleteInterview: jest.fn(),
   };
 
   // Object mock khớp cấu trúc của contract nên truyền thẳng được, không cần ép kiểu
@@ -627,6 +629,47 @@ describe('InterviewHistoryService', () => {
       if (result.isOk()) throw new Error('Expected an error');
       expect(result.error.code).toBe(ErrorCode.InternalServerError);
       expect(result.error.message).toBe('Failed to load the interview');
+    });
+  });
+
+  describe('deleteInterviewAsync', () => {
+    it('deletes the interview of the caller', async () => {
+      interviewHistoryRepo.deleteInterview.mockResolvedValue(ok(true));
+
+      const result = await service.deleteInterviewAsync(
+        userPublicId,
+        sessionPublicId,
+      );
+
+      expect(result.isOk()).toBe(true);
+      expect(interviewHistoryRepo.deleteInterview).toHaveBeenCalledWith(
+        userPublicId,
+        sessionPublicId,
+        expect.any(Date),
+      );
+    });
+
+    it.each([
+      ['not found', ok(false), ErrorCode.NotFound],
+      [
+        'still active',
+        err(new InterviewDeleteConflictError()),
+        ErrorCode.Conflict,
+      ],
+      [
+        'a repository failure',
+        err(new Error('boom')),
+        ErrorCode.InternalServerError,
+      ],
+    ])('maps %s to an AppError', async (_case, repoResult, code) => {
+      interviewHistoryRepo.deleteInterview.mockResolvedValue(repoResult);
+
+      const result = await service.deleteInterviewAsync(
+        userPublicId,
+        sessionPublicId,
+      );
+
+      expect(result._unsafeUnwrapErr().code).toBe(code);
     });
   });
 });

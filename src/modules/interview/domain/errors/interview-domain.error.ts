@@ -23,3 +23,9 @@ export class InterviewStartConflictError extends Error {
     super('Interview session cannot be started in its current state');
   }
 }
+
+export class InterviewDeleteConflictError extends Error {
+  constructor() {
+    super('Interview session cannot be deleted in its current state');
+  }
+}

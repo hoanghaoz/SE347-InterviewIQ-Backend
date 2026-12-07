@@ -41,6 +41,7 @@ export class CheatLogRepository implements ICheatLogRepository {
         where: {
           publicId: sessionPublicId,
           user: { publicId: userPublicId },
+          deletedAt: null,
         },
         select: {
           id: true,

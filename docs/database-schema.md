@@ -93,6 +93,7 @@ erDiagram
         timestamptz started_at
         timestamptz submitted_at
         timestamptz completed_at
+        timestamptz deleted_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -241,8 +242,9 @@ Quản lý trạng thái vòng đời một buổi phỏng vấn mô phỏng c�
 - **`total_questions`** (`INT`, Default: `5`): Tổng số câu hỏi dự kiến (CHECK > 0).
 - **`duration_seconds`** (`INT`, Nullable): Thời lượng thực tế (giây, CHECK >= 0).
 - **`started_at`**, **`submitted_at`**, **`completed_at`** (`TIMESTAMPTZ`, Nullable).
+- **`deleted_at`** (`TIMESTAMPTZ`, Nullable): Xóa mềm. Khác `NULL` thì mọi query phải coi như buổi không tồn tại (`deletedAt: null`).
 - **`created_at`**, **`updated_at`** (`TIMESTAMPTZ`).
-- **Indexes**: `user_id`, `cv_id`, `status`, composite `(user_id, status)`, composite `(user_id, created_at DESC)` (tối ưu hóa phân trang `GET /api/interview-session`).
+- **Indexes**: `user_id`, `cv_id`, `status`, composite `(user_id, status)`, composite `(user_id, created_at DESC)` (tối ưu hóa phân trang `GET /api/interview-session`), composite `(user_id, deleted_at)`.
 
 ### 3.5 `questions` (Câu hỏi trong phiên)
 Lưu danh sách câu hỏi AI sinh ra riêng biệt cho từng phiên phỏng vấn.

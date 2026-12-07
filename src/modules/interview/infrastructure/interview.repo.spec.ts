@@ -99,7 +99,11 @@ describe('InterviewRepository', () => {
         status: CommonSessionStatus.CREATED,
       });
       expect(findUnique).toHaveBeenCalledWith({
-        where: { publicId: 'session', user: { publicId: 'user' } },
+        where: {
+          publicId: 'session',
+          user: { publicId: 'user' },
+          deletedAt: null,
+        },
         select: { id: true, cvId: true, userId: true, status: true },
       });
     });
@@ -180,7 +184,7 @@ describe('InterviewRepository', () => {
         hasNext: true,
       });
       expect(findMany).toHaveBeenCalledWith({
-        where: { user: { publicId: 'user' } },
+        where: { user: { publicId: 'user' }, deletedAt: null },
         skip: 2,
         take: 2,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -195,7 +199,7 @@ describe('InterviewRepository', () => {
         },
       });
       expect(count).toHaveBeenCalledWith({
-        where: { user: { publicId: 'user' } },
+        where: { user: { publicId: 'user' }, deletedAt: null },
       });
     });
     it.each([0, 5])(
@@ -239,7 +243,7 @@ describe('InterviewRepository', () => {
       if (result.isErr()) throw result.error;
       expect(result.value).toBeUndefined();
       expect(update).toHaveBeenCalledWith({
-        where: { id: 3, userId: 1, status: 'CREATED' },
+        where: { id: 3, userId: 1, status: 'CREATED', deletedAt: null },
         data: { status: 'IN_PROGRESS', startedAt },
       });
     });
@@ -311,6 +315,7 @@ describe('InterviewRepository', () => {
         where: {
           publicId: 'session-public-id',
           status: { in: ['IN_PROGRESS'] },
+          deletedAt: null,
         },
         data: {
           totalQuestions: 7,

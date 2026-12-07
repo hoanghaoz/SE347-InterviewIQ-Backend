@@ -14,9 +14,10 @@ Mã nguồn: `src/modules/interview-history/`. Branch: `feat/history-interview`.
 | `GET /api/interviews/stats` — tổng hợp điểm cho dashboard | Chấm điểm, ghi điểm và nhận xét (`ScoringModule`) |
 | `GET /api/interviews/insight`, `POST /api/interviews/insight` — nhận xét AI tổng hợp | |
 | `GET /api/interviews/:id` — chi tiết một buổi | |
+| `DELETE /api/interviews/:id` — xóa mềm một buổi | |
 | | Sinh câu hỏi, lưu câu trả lời và video (`InterviewModule`, `QuestionGenerationModule`) |
 
-Module **đọc** `interview_sessions` cùng các quan hệ `cv`, `score`, `interview_summaries`, `questions` → `answers` và `cheat_logs` (cờ gian lận, xem `docs/api-contract-cheat-log.md`), và không bao giờ sửa các bảng đó. Bảng duy nhất module sở hữu và ghi là `user_insights` (nhận xét AI tổng hợp, mục 6); `POST /api/interviews/insight` là endpoint ghi duy nhất.
+Module **đọc** `interview_sessions` cùng các quan hệ `cv`, `score`, `interview_summaries`, `questions` → `answers` và `cheat_logs` (cờ gian lận, xem `docs/api-contract-cheat-log.md`), và chỉ sửa đúng một cột trong số đó: `interview_sessions.deleted_at` khi xóa (mục 7). Bảng duy nhất module sở hữu và ghi là `user_insights` (nhận xét AI tổng hợp, mục 6). Hai endpoint ghi là `POST /api/interviews/insight` và `DELETE /api/interviews/:id`.
 
 ## 2. Quy ước chung
 
@@ -449,7 +450,7 @@ Cả hai không có body, không có query. Route `insight` được khai báo t
 | `completedSessions` | integer | không | Số buổi `COMPLETED` **hiện tại** |
 | `minCompletedSessions` | integer | không | Số buổi tối thiểu để tạo nhận xét (hiện là `2`) |
 | `canGenerate` | boolean | không | `completedSessions >= minCompletedSessions` |
-| `isStale` | boolean | không | `true` khi đã có nhận xét nhưng từ đó có buổi mới chấm xong. `false` khi chưa có nhận xét |
+| `isStale` | boolean | không | `true` khi đã có nhận xét nhưng từ đó có buổi mới chấm xong hoặc có buổi đã hoàn thành bị xóa. `false` khi chưa có nhận xét |
 | `insight` | object | **có** | `null` cho tới lần `POST` thành công đầu tiên |
 | `insight.strengths`, `insight.weaknesses` | array | không | `{ category, title, description }`, tối đa 5; `weaknesses` luôn có ít nhất 1 |
 | `insight.recommendations` | array | không | `{ title, description }`, tối đa 5 |
@@ -488,7 +489,43 @@ AI lỗi thì nhận xét cũ (nếu có) vẫn giữ nguyên.
 
 ---
 
-## 7. Quan hệ với `GET /api/interview-session`
+## 7. `DELETE /api/interviews/:id`
+
+Xóa mềm một buổi phỏng vấn của **chính người gọi**. Không có body. `:id` là `publicId` dạng UUID.
+
+Chỉ xóa được buổi ở trạng thái `CREATED`, `COMPLETED`, `FAILED`, `CANCELLED`. Buổi `IN_PROGRESS`, `SUBMITTED`, `SCORING` còn đang nhận video hoặc đang được chấm nên bị từ chối.
+
+### 7.1. Response `200 OK`
+
+```jsonc
+{
+  "statusCode": 200,
+  "success": true,
+  "data": null,
+  "message": "Interview deleted",
+  "timestamp": "2026-12-07T08:00:00.000Z"
+}
+```
+
+### 7.2. Lỗi
+
+| HTTP | `code` | Khi nào |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST` | `:id` không phải UUID |
+| 401 | `UNAUTHORIZED` | Thiếu hoặc sai token |
+| 404 | `NOT_FOUND` | Không tồn tại, của người khác, hoặc đã xóa |
+| 409 | `CONFLICT` | Buổi đang `IN_PROGRESS`, `SUBMITTED` hoặc `SCORING` |
+| 500 | `INTERNAL_SERVER_ERROR` | Lỗi truy vấn database. `message` là `"Failed to delete the interview"` |
+
+### 7.3. Sau khi xóa
+
+Dòng dữ liệu cùng câu hỏi, câu trả lời, điểm, cheat log và video trên Cloudinary vẫn được giữ; chỉ `deleted_at` được ghi. Mọi API đọc hoặc thao tác trên buổi đó (danh sách, chi tiết, thống kê, start, upload câu trả lời, sinh câu hỏi, cheat log, kết quả chấm) coi như buổi không tồn tại. Chưa có API khôi phục.
+
+Nhận xét AI tổng hợp đã lưu không bị viết lại ngay. Xóa một buổi `COMPLETED` làm số buổi thay đổi nên `GET /api/interviews/insight` trả `isStale: true`, và lần `POST` sau tạo lại nhận xét từ các buổi còn lại.
+
+---
+
+## 8. Quan hệ với `GET /api/interview-session`
 
 `GET /api/interview-session` (thuộc `InterviewModule`) đã làm sẵn việc liệt kê session của người gọi có phân trang, nhưng không lọc theo thời gian và không trả điểm. Kể từ module này, endpoint đó được đánh **deprecated** trong Swagger và `GET /api/interviews` là endpoint chính thức cho màn danh sách.
 
@@ -504,7 +541,7 @@ Endpoint cũ vẫn hoạt động để frontend có thời gian chuyển sang e
 | Lọc thời gian / trạng thái | không | `fromDate`, `toDate`, `status` |
 | Chặn trên `pageSize` | không | 100 |
 
-## 8. Giới hạn đã biết
+## 9. Giới hạn đã biết
 
 1. **Lọc theo `createdAt`, không theo thời điểm hoàn thành.** Người dùng lọc "tháng 10" sẽ thấy buổi phỏng vấn *tạo* trong tháng 10, kể cả khi nó hoàn thành sang tháng 11.
 2. **Không lọc theo khoảng điểm.** Màn danh sách hiển thị `overallScore` nhưng không cho lọc theo nó. Thêm sau sẽ cần index trên `scores.overall_score`.

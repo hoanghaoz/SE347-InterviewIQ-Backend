@@ -66,6 +66,7 @@ export class QuestionGenerationRepository implements IQuestionGenerationReposito
         where: {
           publicId: sessionPublicId,
           user: { publicId: userPublicId },
+          deletedAt: null,
         },
         select: {
           id: true,
@@ -96,7 +97,11 @@ export class QuestionGenerationRepository implements IQuestionGenerationReposito
         // Updating the session row both re-checks the status and holds the row
         // lock until commit, so a concurrent "start" cannot slip in between.
         const locked = await tx.interviewSession.updateMany({
-          where: { id: sessionId, status: SessionStatus.CREATED },
+          where: {
+            id: sessionId,
+            status: SessionStatus.CREATED,
+            deletedAt: null,
+          },
           data: { totalQuestions: questions.length },
         });
         if (locked.count === 0) throw new QuestionSetLockedError();
@@ -134,7 +139,11 @@ export class QuestionGenerationRepository implements IQuestionGenerationReposito
         // Guarded no-op update: re-checks the status and holds the session row lock until
         // commit, so a concurrent "start" cannot slip in between.
         const locked = await tx.interviewSession.updateMany({
-          where: { id: sessionId, status: SessionStatus.CREATED },
+          where: {
+            id: sessionId,
+            status: SessionStatus.CREATED,
+            deletedAt: null,
+          },
           data: { status: SessionStatus.CREATED },
         });
         if (locked.count === 0) throw new QuestionSetLockedError();
@@ -176,6 +185,7 @@ export class QuestionGenerationRepository implements IQuestionGenerationReposito
         where: {
           publicId: sessionPublicId,
           user: { publicId: userPublicId },
+          deletedAt: null,
         },
         select: {
           publicId: true,

@@ -31,6 +31,7 @@ export class InterviewAnswerRepository implements IInterviewAnswerRepository {
           session: {
             publicId: sessionPublicId,
             user: { publicId: userPublicId },
+            deletedAt: null,
           },
         },
         select: { session: { select: { status: true } } },
@@ -54,6 +55,7 @@ export class InterviewAnswerRepository implements IInterviewAnswerRepository {
           where: {
             publicId: data.sessionPublicId,
             user: { publicId: data.userPublicId },
+            deletedAt: null,
           },
           select: { id: true, userId: true },
         });
@@ -65,6 +67,7 @@ export class InterviewAnswerRepository implements IInterviewAnswerRepository {
             id: session.id,
             userId: session.userId,
             status: SessionStatus.IN_PROGRESS,
+            deletedAt: null,
           },
           data: { status: SessionStatus.IN_PROGRESS },
         });

@@ -79,7 +79,11 @@ describe('InterviewAnswerRepository', () => {
     expect(findQuestion).toHaveBeenCalledWith({
       where: {
         publicId: 'question',
-        session: { publicId: 'session', user: { publicId: 'user' } },
+        session: {
+          publicId: 'session',
+          user: { publicId: 'user' },
+          deletedAt: null,
+        },
       },
       select: { session: { select: { status: true } } },
     });
@@ -112,11 +116,15 @@ describe('InterviewAnswerRepository', () => {
     if (result.isErr()) throw result.error;
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(findSession).toHaveBeenCalledWith({
-      where: { publicId: 'session', user: { publicId: 'user' } },
+      where: {
+        publicId: 'session',
+        user: { publicId: 'user' },
+        deletedAt: null,
+      },
       select: { id: true, userId: true },
     });
     expect(updateSession).toHaveBeenCalledWith({
-      where: { id: 10, userId: 20, status: 'IN_PROGRESS' },
+      where: { id: 10, userId: 20, status: 'IN_PROGRESS', deletedAt: null },
       data: { status: 'IN_PROGRESS' },
     });
     expect(findQuestion).toHaveBeenCalledWith({

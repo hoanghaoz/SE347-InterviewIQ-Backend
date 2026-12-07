@@ -68,6 +68,7 @@ export class InterviewStatsRepository implements IInterviewStatsRepository {
       const sessionWhere = {
         user: { publicId: userPublicId },
         status: SessionStatus.COMPLETED,
+        deletedAt: null,
         ...(filter.fromDate === undefined && filter.toDate === undefined
           ? {}
           : {

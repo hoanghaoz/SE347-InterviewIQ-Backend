@@ -12,6 +12,7 @@ model InterviewSession {
   startedAt       DateTime?     @map("started_at") @db.Timestamptz
   submittedAt     DateTime?     @map("submitted_at") @db.Timestamptz
   completedAt     DateTime?     @map("completed_at") @db.Timestamptz
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -27,5 +28,6 @@ model InterviewSession {
   @@index([status])
   @@index([userId, status])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, deletedAt])
   @@map("interview_sessions")
 }

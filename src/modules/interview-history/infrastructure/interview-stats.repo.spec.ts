@@ -25,6 +25,7 @@ describe('InterviewStatsRepository', () => {
   const completedWhere = {
     user: { publicId: userPublicId },
     status: 'COMPLETED',
+    deletedAt: null,
   };
 
   const SESSION_SELECT = {
