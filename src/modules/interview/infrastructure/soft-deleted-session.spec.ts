@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/database/prisma.service';
+import { HistoryInsightRepository } from '../../interview-history/infrastructure/history-insight.repo';
 import { InterviewHistoryRepository } from '../../interview-history/infrastructure/interview-history.repo';
+import { InterviewStatsRepository } from '../../interview-history/infrastructure/interview-stats.repo';
 import { QuestionBankRepository } from '../../question-bank/infrastructure/question-bank.repo';
 import { QuestionGenerationRepository } from '../../question-generation/infrastructure/question-generation.repo';
 import { ScoringRepository } from '../../scoring/infrastructure/scoring.repo';
@@ -29,11 +31,20 @@ describe('soft deleted interview sessions stay hidden', () => {
     update: jest.fn().mockResolvedValue({}),
     updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     count: jest.fn().mockResolvedValue(0),
+    aggregate: jest
+      .fn()
+      .mockResolvedValue({ _count: { _all: 0 }, _max: { completedAt: null } }),
   };
+  const scoreAggregate = jest
+    .fn()
+    .mockResolvedValue({ _count: { _all: 0 }, _avg: {} });
+  const answerCount = jest.fn().mockResolvedValue(0);
   const questionFindUnique = jest.fn().mockResolvedValue(null);
   const prisma = {
     interviewSession: sessionQuery,
     question: { findUnique: questionFindUnique },
+    score: { aggregate: scoreAggregate },
+    answer: { count: answerCount },
     $transaction: (run: (tx: unknown) => unknown) => run(prisma),
   };
   const db = prisma as unknown as PrismaService;
@@ -50,6 +61,8 @@ describe('soft deleted interview sessions stay hidden', () => {
   const questionBank = new QuestionBankRepository(db);
   const generation = new QuestionGenerationRepository(db);
   const scoring = new ScoringRepository(db);
+  const stats = new InterviewStatsRepository(db);
+  const insight = new HistoryInsightRepository(db);
 
   const cases: [string, () => Promise<unknown>][] = [
     ['session list', () => interview.getInterviewSessions(user, page)],
@@ -77,6 +90,9 @@ describe('soft deleted interview sessions stay hidden', () => {
     ['scoring context', () => scoring.findSessionForScoring(session)],
     ['scoring result', () => scoring.findSessionResult(session)],
     ['scoring owner', () => scoring.getSessionOwnerUserId(session)],
+    ['stats', () => stats.getInterviewStats(user, {}, 20)],
+    ['insight fingerprint', () => insight.getHistoryFingerprint(user)],
+    ['insight sessions', () => insight.getInsightSessions(user, 20)],
   ];
 
   function answerData() {
@@ -119,5 +135,17 @@ describe('soft deleted interview sessions stay hidden', () => {
 
     const [[args]] = questionFindUnique.mock.calls as [QueryArgs][];
     expect(args.where.session).toMatchObject({ deletedAt: null });
+  });
+
+  // Điểm trung bình và số câu đã trả lời đi tới session qua quan hệ.
+  it('filters them out of: stats relations', async () => {
+    await stats.getInterviewStats(user, {}, 20);
+
+    const [[scores]] = scoreAggregate.mock.calls as [QueryArgs][];
+    const [[answers]] = answerCount.mock.calls as [QueryArgs][];
+    expect(scores.where.session).toMatchObject({ deletedAt: null });
+    expect(answers.where.question).toMatchObject({
+      session: { deletedAt: null },
+    });
   });
 });

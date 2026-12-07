@@ -33,6 +33,7 @@ erDiagram
     users ||--o{ cvs : "owns"
     users ||--o{ interview_sessions : "conducts"
     users ||--o{ question_bank_items : "saves"
+    users ||--o| user_insights : "summarized_by"
     cvs ||--o{ interview_sessions : "used_in"
     interview_sessions ||--o{ questions : "contains"
     interview_sessions ||--o| scores : "graded_by"
@@ -151,6 +152,7 @@ erDiagram
         int session_id FK
         enum event_type
         varchar description
+        uuid client_event_id
         timestamptz occurred_at
         timestamptz created_at
     }
@@ -166,11 +168,28 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+
+    user_insights {
+        int id PK
+        uuid public_id UK
+        int user_id FK,UK
+        text overall_feedback
+        jsonb strengths
+        jsonb weaknesses
+        jsonb recommendations
+        int based_on_session_count
+        timestamptz last_session_completed_at
+        varchar llm_model
+        varchar prompt_version
+        timestamptz generated_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
 
 ---
 
-## 3. Danh Sách 10 Bảng & Cấu Trúc Chi Tiết
+## 3. Danh Sách 11 Bảng & Cấu Trúc Chi Tiết
 
 ### 3.1 `users` (Tài khoản người dùng)
 Lưu trữ thông tin nhận diện tài khoản, authentication và phân quyền.
@@ -281,9 +300,11 @@ Ghi nhận các sự kiện bất thường cảnh báo gian lận trong suốt 
 - **`session_id`** (`INT`, FK → `interview_sessions.id`, ON DELETE CASCADE).
 - **`event_type`** (`CheatEventType`): Loại sự kiện giám sát.
 - **`description`** (`VARCHAR(500)`, Nullable): Mô tả ngữ cảnh chi tiết khi phát hiện sự kiện.
+- **`client_event_id`** (`UUID`, Nullable): Id do client sinh cho từng sự kiện, dùng để gửi lại an toàn (idempotency). Cùng `session_id` thì mỗi `client_event_id` chỉ ghi một lần; `NULL` (client không gửi) thì không chống trùng.
 - **`occurred_at`** (`TIMESTAMPTZ`): Thời điểm phát hiện sự kiện.
 - **`created_at`** (`TIMESTAMPTZ`).
 - **Indexes**: `session_id`, `event_type`, `occurred_at`.
+- **Unique**: `(session_id, client_event_id)`.
 
 ### 3.10 `question_bank_items` (Ngân hàng câu hỏi của người dùng)
 Câu hỏi người dùng chủ động lưu lại để dùng cho các phiên sau (CR-006). Khác với `questions` (gắn với một phiên và bị xóa theo phiên), bảng này **độc lập với phiên phỏng vấn**: xóa phiên không làm mất câu trong ngân hàng.
@@ -295,6 +316,18 @@ Câu hỏi người dùng chủ động lưu lại để dùng cho các phiên s
 - **`domain`** (`QuestionDomain`), **`difficulty`** (`QuestionDifficulty`): Dùng lại hai enum của `questions`.
 - **`created_at`**, **`updated_at`** (`TIMESTAMPTZ`).
 - **Constraints / Indexes**: unique `(user_id, content_hash)`, composite `(user_id, domain, difficulty)` (lọc theo lĩnh vực và độ khó), composite `(user_id, created_at DESC)` (danh sách mới nhất trước).
+
+### 3.11 `user_insights` (Nhận xét AI tổng hợp toàn bộ lịch sử)
+Nhận xét điểm mạnh, điểm yếu và gợi ý cải thiện do AI tổng hợp từ **mọi** buổi phỏng vấn đã chấm của một người dùng (tối đa 1:1 với `users`). Mỗi lần tạo lại thì ghi đè bản cũ. Module Interview History sở hữu bảng này; xem `docs/api-contract-interview-history.md` mục 6.
+- **`id`** (`INT`, PK): Auto-increment.
+- **`public_id`** (`UUID`, UNIQUE).
+- **`user_id`** (`INT`, UNIQUE, FK → `users.id`, ON DELETE CASCADE).
+- **`overall_feedback`** (`TEXT`): Nhận xét tổng quan.
+- **`strengths`**, **`weaknesses`** (`JSONB`): Mảng `{ category, title, description }`, `category` thuộc danh mục feedback của Scoring module.
+- **`recommendations`** (`JSONB`): Mảng `{ title, description }`.
+- **`based_on_session_count`** (`INT`, CHECK `>= 0`) và **`last_session_completed_at`** (`TIMESTAMPTZ`, Nullable): "dấu vân tay" của lịch sử lúc tạo, gồm số buổi `COMPLETED` và mốc `completed_at` mới nhất. Khác với hiện tại nghĩa là nhận xét đã cũ.
+- **`llm_model`** (`VARCHAR(100)`), **`prompt_version`** (`VARCHAR(50)`): Model và phiên bản prompt đã sinh ra nhận xét; không trả ra API.
+- **`generated_at`**, **`created_at`**, **`updated_at`** (`TIMESTAMPTZ`).
 
 ---
 
@@ -336,6 +369,9 @@ ALTER TABLE scores ADD CONSTRAINT scores_range_check CHECK (
 
 -- Nội dung câu hỏi trong ngân hàng dài 1 đến 500 ký tự
 ALTER TABLE question_bank_items ADD CONSTRAINT question_bank_items_content_length CHECK (char_length(content) BETWEEN 1 AND 500);
+
+-- Số buổi làm căn cứ cho nhận xét tổng hợp không âm
+ALTER TABLE user_insights ADD CONSTRAINT user_insights_based_on_session_count_non_negative CHECK (based_on_session_count >= 0);
 ```
 
 ---

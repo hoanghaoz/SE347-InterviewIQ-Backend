@@ -51,7 +51,7 @@ export class InterviewController {
     description:
       'Deprecated: use GET /api/interviews (interview-history module) instead. ' +
       'That endpoint adds fromDate/toDate/status filters, overallScore and a pageSize cap. ' +
-      'Field differences are listed in docs/api-contract-interview-history.md section 6.',
+      'Field differences are listed in docs/api-contract-interview-history.md section 8.',
   })
   @ApiQuery({ type: PaginationQueryDto })
   @ApiOkResponse({
