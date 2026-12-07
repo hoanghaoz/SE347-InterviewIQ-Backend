@@ -29,7 +29,7 @@ export class InterviewRepository implements IInterviewRepository {
   ): Promise<Result<PageResult<InterviewSessionData>, Error>> {
     try {
       const { pageNumber, pageSize } = pagination;
-      const where = { user: { publicId: userPublicId } };
+      const where = { user: { publicId: userPublicId }, deletedAt: null };
       const [sessions, totalItems] = await Promise.all([
         this.prismaService.interviewSession.findMany({
           where,
@@ -75,6 +75,7 @@ export class InterviewRepository implements IInterviewRepository {
           id: sessionId,
           userId: userId,
           status: SessionStatus.CREATED,
+          deletedAt: null,
         },
         data: {
           status: SessionStatus.IN_PROGRESS,
@@ -104,6 +105,7 @@ export class InterviewRepository implements IInterviewRepository {
           status: {
             in: [SessionStatus.IN_PROGRESS],
           },
+          deletedAt: null,
         },
         data: {
           cvSnapshot: data.cvSnapshot,
@@ -137,6 +139,7 @@ export class InterviewRepository implements IInterviewRepository {
           user: {
             publicId: userPublicId,
           },
+          deletedAt: null,
         },
         select: {
           id: true,

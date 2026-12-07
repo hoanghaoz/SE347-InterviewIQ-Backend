@@ -154,6 +154,7 @@ export class InterviewHistoryRepository implements IInterviewHistoryRepository {
       const { pageNumber, pageSize } = pagination;
       const where = {
         user: { publicId: userPublicId },
+        deletedAt: null,
         ...(filter.status === undefined
           ? {}
           : { status: SessionStatus[filter.status] }),
@@ -216,6 +217,7 @@ export class InterviewHistoryRepository implements IInterviewHistoryRepository {
         where: {
           publicId: sessionPublicId,
           user: { publicId: userPublicId },
+          deletedAt: null,
         },
         select: DETAIL_SELECT,
       });

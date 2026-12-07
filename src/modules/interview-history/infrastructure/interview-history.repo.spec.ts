@@ -97,7 +97,10 @@ describe('InterviewHistoryRepository', () => {
     },
   };
 
-  const ownerWhere = { user: { publicId: userPublicId } };
+  const ownerWhere = {
+    user: { publicId: userPublicId },
+    deletedAt: null,
+  };
 
   const sessionRow = {
     publicId: sessionPublicId,
@@ -131,7 +134,7 @@ describe('InterviewHistoryRepository', () => {
       if (result.isErr()) throw result.error;
       expect(result.value.totalItems).toBe(21);
       expect(findMany).toHaveBeenCalledWith({
-        where: { user: { publicId: userPublicId } },
+        where: { user: { publicId: userPublicId }, deletedAt: null },
         skip: 0,
         take: 20,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -139,7 +142,7 @@ describe('InterviewHistoryRepository', () => {
       });
       // count phải dùng đúng where của findMany, nếu không totalPages sẽ sai
       expect(count).toHaveBeenCalledWith({
-        where: { user: { publicId: userPublicId } },
+        where: { user: { publicId: userPublicId }, deletedAt: null },
       });
     });
 
