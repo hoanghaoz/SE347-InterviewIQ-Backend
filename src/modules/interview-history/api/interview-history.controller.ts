@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   HttpStatus,
   Param,
@@ -28,7 +29,7 @@ import {
 import { IInterviewHistoryService } from '../application/interfaces/interview-history.service.interface';
 
 // Thin controller: read input, call the service, turn Result into HTTP.
-// Chỉ đọc lịch sử của chính chủ token: không route nào nhận user id từ client.
+// Chỉ đụng tới buổi của chính chủ token: không route nào nhận user id từ client.
 @ApiTags('interviews')
 @ApiExtraModels(InterviewHistoryItemDto, InterviewHistoryDetailDto)
 @Controller('api/interviews')
@@ -151,6 +152,33 @@ export class InterviewHistoryController {
           data,
           'Interview retrieved successfully',
         ),
+      (error) => {
+        throw toHttpException(error);
+      },
+    );
+  }
+
+  @Delete(':id')
+  @Auth([CommonUserRole.ADMIN, CommonUserRole.USER])
+  @ApiOperation({
+    summary: 'Delete one interview of the current user',
+    description:
+      'Soft delete. Allowed in CREATED, COMPLETED, FAILED and CANCELLED; ' +
+      'IN_PROGRESS, SUBMITTED and SCORING return 409. ' +
+      'Missing, foreign and already deleted interviews return 404.',
+  })
+  @ApiOkResponse({ description: 'Interview deleted' })
+  async deleteInterviewAsync(
+    @User() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) sessionPublicId: string,
+  ): Promise<ApiSuccessResponse<null>> {
+    const result = await this.interviewHistoryService.deleteInterviewAsync(
+      user.sub,
+      sessionPublicId,
+    );
+
+    return result.match(
+      () => new ApiSuccessResponse(HttpStatus.OK, null, 'Interview deleted'),
       (error) => {
         throw toHttpException(error);
       },
