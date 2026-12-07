@@ -3,8 +3,11 @@ import { err, ok, type Result } from 'neverthrow';
 import { SessionStatus } from '../../../../generated/prisma/enums';
 import { PaginationRequest } from '../../../shared/common/pagination';
 import { PrismaService } from '../../../shared/infrastructure/database/prisma.service';
+import { DELETABLE_SESSION_STATUSES } from '../../interview/domain/constants/interview-session.constants';
 import { CommonSessionStatus } from '../../interview/domain/enums/interview-enum';
+import { InterviewDeleteConflictError } from '../../interview/domain/errors/interview-domain.error';
 import { mapCheatEventTypeToDomain } from '../../interview/infrastructure/cheat-log.mapper';
+import { mapStatusToPrisma } from '../../interview/infrastructure/interview-mapper';
 import {
   mapDifficultyToDomain,
   mapDomainToDomain,
@@ -279,6 +282,41 @@ export class InterviewHistoryRepository implements IInterviewHistoryRepository {
         `getInterviewDetail failed: ${(error as Error).message}`,
       );
       return err(new Error('Failed to get the interview'));
+    }
+  }
+
+  async deleteInterview(
+    userPublicId: string,
+    sessionPublicId: string,
+    deletedAt: Date,
+  ): Promise<Result<boolean, Error>> {
+    try {
+      const where = {
+        publicId: sessionPublicId,
+        user: { publicId: userPublicId },
+        deletedAt: null,
+      };
+      // Điều kiện status nằm ngay trong câu UPDATE: một request start/submit
+      // chạy song song không thể bị xóa mất giữa lúc kiểm tra và lúc ghi.
+      const { count } = await this.prismaService.interviewSession.updateMany({
+        where: {
+          ...where,
+          status: { in: DELETABLE_SESSION_STATUSES.map(mapStatusToPrisma) },
+        },
+        data: { deletedAt },
+      });
+      if (count > 0) {
+        return ok(true);
+      }
+
+      const active = await this.prismaService.interviewSession.findFirst({
+        where,
+        select: { id: true },
+      });
+      return active ? err(new InterviewDeleteConflictError()) : ok(false);
+    } catch (error) {
+      this.logger.error(`deleteInterview failed: ${(error as Error).message}`);
+      return err(new Error('Failed to delete the interview'));
     }
   }
 }

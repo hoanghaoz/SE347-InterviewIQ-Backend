@@ -112,7 +112,7 @@ export type InterviewHistoryPage = {
   readonly totalItems: number;
 };
 
-// Module chỉ đọc: không có contract nào ghi dữ liệu.
+// Chỉ ghi đúng một thứ: deletedAt khi người dùng xóa buổi phỏng vấn.
 export abstract class IInterviewHistoryRepository {
   abstract getInterviewHistory(
     userPublicId: string,
@@ -127,4 +127,12 @@ export abstract class IInterviewHistoryRepository {
     userPublicId: string,
     sessionPublicId: string,
   ): Promise<Result<InterviewHistoryDetailData | null, Error>>;
+
+  // Xóa mềm. ok(false) khi không có buổi nào còn sống của user này (không tồn
+  // tại, của người khác, đã xóa); InterviewDeleteConflictError khi buổi đang chạy.
+  abstract deleteInterview(
+    userPublicId: string,
+    sessionPublicId: string,
+    deletedAt: Date,
+  ): Promise<Result<boolean, Error>>;
 }

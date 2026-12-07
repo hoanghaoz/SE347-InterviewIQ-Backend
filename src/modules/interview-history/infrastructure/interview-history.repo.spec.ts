@@ -4,6 +4,7 @@ import {
   CommonCheatEventType,
   CommonSessionStatus,
 } from '../../interview/domain/enums/interview-enum';
+import { InterviewDeleteConflictError } from '../../interview/domain/errors/interview-domain.error';
 import {
   QuestionDifficulty,
   QuestionDomain,
@@ -18,8 +19,9 @@ describe('InterviewHistoryRepository', () => {
   const findMany = jest.fn();
   const count = jest.fn();
   const findFirst = jest.fn();
+  const updateMany = jest.fn();
   const prisma = {
-    interviewSession: { findMany, count, findFirst },
+    interviewSession: { findMany, count, findFirst, updateMany },
   } as unknown as PrismaService;
   const repository = new InterviewHistoryRepository(prisma);
 
@@ -644,6 +646,82 @@ describe('InterviewHistoryRepository', () => {
       if (result.isOk()) throw new Error('Expected repository error');
       expect(result.error.message).toBe('Failed to get the interview');
       expect(result.error.message).not.toContain(databaseMessage);
+    });
+  });
+
+  describe('deleteInterview', () => {
+    const deletedAt = new Date('2026-12-07T00:00:00.000Z');
+
+    it('soft deletes only an owned, live session in a deletable status', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await repository.deleteInterview(
+        userPublicId,
+        sessionPublicId,
+        deletedAt,
+      );
+
+      expect(result._unsafeUnwrap()).toBe(true);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          publicId: sessionPublicId,
+          user: { publicId: userPublicId },
+          deletedAt: null,
+          status: { in: ['CREATED', 'COMPLETED', 'FAILED', 'CANCELLED'] },
+        },
+        data: { deletedAt },
+      });
+    });
+
+    it('returns false when the session is missing, foreign or already deleted', async () => {
+      updateMany.mockResolvedValue({ count: 0 });
+      findFirst.mockResolvedValue(null);
+
+      const result = await repository.deleteInterview(
+        userPublicId,
+        sessionPublicId,
+        deletedAt,
+      );
+
+      expect(result._unsafeUnwrap()).toBe(false);
+      expect(findFirst).toHaveBeenCalledWith({
+        where: {
+          publicId: sessionPublicId,
+          user: { publicId: userPublicId },
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+    });
+
+    it('returns a conflict when the session exists but is still active', async () => {
+      updateMany.mockResolvedValue({ count: 0 });
+      findFirst.mockResolvedValue({ id: 1 });
+
+      const result = await repository.deleteInterview(
+        userPublicId,
+        sessionPublicId,
+        deletedAt,
+      );
+
+      expect(result._unsafeUnwrapErr()).toBeInstanceOf(
+        InterviewDeleteConflictError,
+      );
+    });
+
+    it('hides database errors', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      updateMany.mockRejectedValue(new Error('connection refused'));
+
+      const result = await repository.deleteInterview(
+        userPublicId,
+        sessionPublicId,
+        deletedAt,
+      );
+
+      expect(result._unsafeUnwrapErr().message).toBe(
+        'Failed to delete the interview',
+      );
     });
   });
 });

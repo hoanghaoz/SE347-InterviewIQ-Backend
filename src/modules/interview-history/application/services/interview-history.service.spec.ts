@@ -19,6 +19,7 @@ describe('InterviewHistoryService', () => {
   const interviewHistoryRepo = {
     getInterviewHistory: jest.fn(),
     getInterviewDetail: jest.fn(),
+    deleteInterview: jest.fn(),
   };
 
   // Object mock khớp cấu trúc của contract nên truyền thẳng được, không cần ép kiểu
