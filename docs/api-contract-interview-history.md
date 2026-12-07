@@ -12,9 +12,10 @@ Mã nguồn: `src/modules/interview-history/`. Branch: `feat/history-interview`.
 | --- | --- |
 | `GET /api/interviews` — danh sách lịch sử | Tạo / bắt đầu / nộp buổi phỏng vấn (`InterviewModule`) |
 | `GET /api/interviews/:id` — chi tiết một buổi | Chấm điểm, ghi điểm và nhận xét (`ScoringModule`) |
+| `DELETE /api/interviews/:id` — xóa mềm một buổi | |
 | | Sinh câu hỏi, lưu câu trả lời và video (`InterviewModule`, `QuestionGenerationModule`) |
 
-Module chỉ **đọc**. Không có endpoint nào ghi dữ liệu, không sở hữu bảng nào trong database; nó đọc `interview_sessions` cùng các quan hệ `cv`, `score`, `interview_summaries`, `questions` → `answers` và `cheat_logs` (cờ gian lận, xem `docs/api-contract-cheat-log.md`).
+Ngoài việc ghi `deleted_at` khi xóa (mục 5), module chỉ **đọc** và không sở hữu bảng nào trong database; nó đọc `interview_sessions` cùng các quan hệ `cv`, `score`, `interview_summaries`, `questions` → `answers` và `cheat_logs` (cờ gian lận, xem `docs/api-contract-cheat-log.md`).
 
 ## 2. Quy ước chung
 
@@ -299,7 +300,40 @@ Cờ và nhật ký gian lận do tính năng cheat log ghi vào. `cheatLogs` ma
 
 ---
 
-## 5. Quan hệ với `GET /api/interview-session`
+## 5. `DELETE /api/interviews/:id`
+
+Xóa mềm một buổi phỏng vấn của **chính người gọi**. Không có body. `:id` là `publicId` dạng UUID.
+
+Chỉ xóa được buổi ở trạng thái `CREATED`, `COMPLETED`, `FAILED`, `CANCELLED`. Buổi `IN_PROGRESS`, `SUBMITTED`, `SCORING` còn đang nhận video hoặc đang được chấm nên bị từ chối.
+
+### 5.1. Response `200 OK`
+
+```jsonc
+{
+  "statusCode": 200,
+  "success": true,
+  "data": null,
+  "message": "Interview deleted",
+  "timestamp": "2026-12-07T08:00:00.000Z"
+}
+```
+
+### 5.2. Lỗi
+
+| Status | `code` | Khi nào |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST` | `:id` không phải UUID |
+| 401 | `UNAUTHORIZED` | thiếu hoặc sai access token |
+| 404 | `NOT_FOUND` | không tồn tại, của người khác, hoặc đã xóa |
+| 409 | `CONFLICT` | buổi đang `IN_PROGRESS`, `SUBMITTED` hoặc `SCORING` |
+
+### 5.3. Sau khi xóa
+
+Dòng dữ liệu cùng câu hỏi, câu trả lời, điểm, cheat log và video trên Cloudinary vẫn được giữ; chỉ `deleted_at` được ghi. Mọi API đọc hoặc thao tác trên buổi đó (danh sách, chi tiết, start, upload câu trả lời, sinh câu hỏi, cheat log, kết quả chấm) coi như buổi không tồn tại. Chưa có API khôi phục.
+
+---
+
+## 6. Quan hệ với `GET /api/interview-session`
 
 `GET /api/interview-session` (thuộc `InterviewModule`) đã làm sẵn việc liệt kê session của người gọi có phân trang, nhưng không lọc theo thời gian và không trả điểm. Kể từ module này, endpoint đó được đánh **deprecated** trong Swagger và `GET /api/interviews` là endpoint chính thức cho màn danh sách.
 
@@ -315,7 +349,7 @@ Endpoint cũ vẫn hoạt động để frontend có thời gian chuyển sang e
 | Lọc thời gian / trạng thái | không | `fromDate`, `toDate`, `status` |
 | Chặn trên `pageSize` | không | 100 |
 
-## 6. Giới hạn đã biết
+## 7. Giới hạn đã biết
 
 1. **Lọc theo `createdAt`, không theo thời điểm hoàn thành.** Người dùng lọc "tháng 10" sẽ thấy buổi phỏng vấn *tạo* trong tháng 10, kể cả khi nó hoàn thành sang tháng 11.
 2. **Không lọc theo khoảng điểm.** Màn danh sách hiển thị `overallScore` nhưng không cho lọc theo nó. Thêm sau sẽ cần index trên `scores.overall_score`.
