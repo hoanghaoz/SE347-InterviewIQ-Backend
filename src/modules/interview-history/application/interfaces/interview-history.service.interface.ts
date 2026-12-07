@@ -19,4 +19,9 @@ export abstract class IInterviewHistoryService {
     userPublicId: string,
     sessionPublicId: string,
   ): Promise<Result<InterviewHistoryDetailDto, AppError>>;
+
+  abstract deleteInterviewAsync(
+    userPublicId: string,
+    sessionPublicId: string,
+  ): Promise<Result<void, AppError>>;
 }

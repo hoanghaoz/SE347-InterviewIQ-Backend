@@ -5,6 +5,7 @@ import {
   CommonCheatEventType,
   CommonSessionStatus,
 } from '../../../interview/domain/enums/interview-enum';
+import { InterviewDeleteConflictError } from '../../../interview/domain/errors/interview-domain.error';
 import { SCORING_LIMITS } from '../../../scoring/domain/constants/scoring.constants';
 import { PageResult } from '../../../../shared/common/pagination';
 import {
@@ -111,6 +112,32 @@ export class InterviewHistoryService implements IInterviewHistoryService {
     }
 
     return ok(toInterviewHistoryDetail(result.value));
+  }
+
+  async deleteInterviewAsync(
+    userPublicId: string,
+    sessionPublicId: string,
+  ): Promise<Result<void, AppError>> {
+    const result = await this.interviewHistoryRepo.deleteInterview(
+      userPublicId,
+      sessionPublicId,
+      new Date(),
+    );
+    if (result.isErr()) {
+      return err(
+        result.error instanceof InterviewDeleteConflictError
+          ? new AppError(ErrorCode.Conflict, result.error.message)
+          : new AppError(
+              ErrorCode.InternalServerError,
+              'Failed to delete the interview',
+            ),
+      );
+    }
+    if (!result.value) {
+      return err(new AppError(ErrorCode.NotFound, 'Interview not found'));
+    }
+
+    return ok(undefined);
   }
 }
 
