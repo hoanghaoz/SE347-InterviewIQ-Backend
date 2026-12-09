@@ -15,6 +15,8 @@ const ALLOWED_FORMATS = 'pdf';
 // App folder in the Media Library; the Cloudinary account is shared with other projects.
 const ROOT_FOLDER = 'InterviewIQ';
 const DOWNLOAD_URL_TTL_SECONDS = 60;
+// Longer than the download link: the user may reload the tab or save the PDF.
+const VIEW_URL_TTL_SECONDS = 5 * 60;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
 // The upload limit is 5 MB; this only guards against a response that is far bigger.
 const MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024;
@@ -76,6 +78,14 @@ export class CloudinaryFileStorage implements ICvFileStorage {
     });
   }
 
+  createViewUrl(cloudinaryPublicId: string): Result<string, Error> {
+    const credentials = this.getCredentials();
+    if (credentials.isErr()) {
+      return err(credentials.error);
+    }
+    return ok(this.signFileUrl(cloudinaryPublicId, VIEW_URL_TTL_SECONDS));
+  }
+
   async getFile(
     cloudinaryPublicId: string,
   ): Promise<Result<CvStoredFile | null, Error>> {
@@ -122,17 +132,7 @@ export class CloudinaryFileStorage implements ICvFileStorage {
       return err(credentials.error);
     }
 
-    // A signed, short-lived URL made with the API secret. Unlike the public delivery
-    // URL it still works when "Allow delivery of PDF and ZIP files" is off (401).
-    const url = cloudinary.utils.private_download_url(
-      cloudinaryPublicId,
-      ALLOWED_FORMATS,
-      {
-        resource_type: RESOURCE_TYPE,
-        type: 'upload',
-        expires_at: Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS,
-      },
-    );
+    const url = this.signFileUrl(cloudinaryPublicId, DOWNLOAD_URL_TTL_SECONDS);
 
     try {
       const response = await trackCloudinaryCall('cv_download', () =>
@@ -199,6 +199,21 @@ export class CloudinaryFileStorage implements ICvFileStorage {
       );
       return err(new Error('Failed to delete file from storage.'));
     }
+  }
+
+  // A signed URL made with the API secret, valid until `expires_at`. Unlike the public
+  // delivery URL it still works when "Allow delivery of PDF and ZIP files" is off (401).
+  // Cloudinary answers it with application/pdf, inline. Call getCredentials() first.
+  private signFileUrl(cloudinaryPublicId: string, ttlSeconds: number): string {
+    return cloudinary.utils.private_download_url(
+      cloudinaryPublicId,
+      ALLOWED_FORMATS,
+      {
+        resource_type: RESOURCE_TYPE,
+        type: 'upload',
+        expires_at: Math.floor(Date.now() / 1000) + ttlSeconds,
+      },
+    );
   }
 
   // Read lazily, so the app still boots on machines without Cloudinary keys;
