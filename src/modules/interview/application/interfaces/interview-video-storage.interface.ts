@@ -10,6 +10,7 @@ export type InterviewVideoSignedUpload = {
   allowedFormats: string;
   overwrite: false;
   maxFileSizeBytes: number;
+  assetFolder: string;
 };
 
 export type UploadedInterviewVideo = {

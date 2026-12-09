@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary } from 'cloudinary';
 import { err, ok, type Result } from 'neverthrow';
 import {
+  INTERVIEW_VIDEO_ASSET_FOLDER,
   INTERVIEW_VIDEO_FORMATS,
   MAX_INTERVIEW_VIDEO_BYTES,
 } from '../domain/constants/interview-answer.constants';
@@ -41,6 +42,7 @@ export class CloudinaryInterviewVideoStorage implements IInterviewVideoStorage {
           public_id: cloudinaryPublicId,
           allowed_formats: allowedFormats,
           overwrite: false,
+          asset_folder: INTERVIEW_VIDEO_ASSET_FOLDER,
         },
         apiSecret,
       );
@@ -54,6 +56,7 @@ export class CloudinaryInterviewVideoStorage implements IInterviewVideoStorage {
         allowedFormats,
         overwrite: false,
         maxFileSizeBytes: MAX_INTERVIEW_VIDEO_BYTES,
+        assetFolder: INTERVIEW_VIDEO_ASSET_FOLDER,
       });
     } catch {
       return err(new Error('Failed to prepare interview video upload.'));
