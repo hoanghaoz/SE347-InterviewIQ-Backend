@@ -87,6 +87,7 @@ describe('InterviewAnswerService', () => {
         allowedFormats: 'mp4,webm',
         overwrite: false,
         maxFileSizeBytes: 104857600,
+        assetFolder: 'InterviewIQ/video',
       }),
     );
     getVideo.mockResolvedValue(ok(video));

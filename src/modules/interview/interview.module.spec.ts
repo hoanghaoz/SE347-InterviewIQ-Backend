@@ -183,6 +183,7 @@ describe('InterviewModule', () => {
           allowedFormats: 'mp4,webm',
           overwrite: false as const,
           maxFileSizeBytes: 104857600,
+          assetFolder: 'InterviewIQ/video',
         }),
       ),
       getVideo: jest.fn().mockResolvedValue(ok(video)),

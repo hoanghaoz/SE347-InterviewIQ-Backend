@@ -10,6 +10,7 @@ export class InterviewVideoSignedParamsResponseDto implements InterviewVideoSign
   allowedFormats!: string;
   overwrite!: false;
   maxFileSizeBytes!: number;
+  assetFolder!: string;
 }
 
 export class InterviewAnswerResponseDto {

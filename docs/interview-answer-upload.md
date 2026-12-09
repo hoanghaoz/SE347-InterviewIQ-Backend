@@ -26,7 +26,8 @@ No request body is required. The response is HTTP 200 with the standard success 
     "resourceType": "video",
     "allowedFormats": "mp4,webm",
     "overwrite": false,
-    "maxFileSizeBytes": 104857600
+    "maxFileSizeBytes": 104857600,
+    "assetFolder": "InterviewIQ/video"
   },
   "message": "Video upload params signed",
   "timestamp": "2026-10-12T10:00:00.000Z"
@@ -52,6 +53,7 @@ form.append('signature', params.signature);
 form.append('public_id', params.cloudinaryPublicId);
 form.append('allowed_formats', params.allowedFormats);
 form.append('overwrite', String(params.overwrite));
+form.append('asset_folder', params.assetFolder);
 const uploaded = await fetch(params.uploadUrl, { method: 'POST', body: form });
 if (!uploaded.ok) throw new Error('Video upload failed');
 const asset = await uploaded.json();
@@ -259,6 +261,7 @@ export type InterviewVideoSignedParams = {
   allowedFormats: string; // Currently "mp4,webm"; forward unchanged
   overwrite: false;
   maxFileSizeBytes: number; // Currently 104857600 (100 MiB)
+  assetFolder: string; // Currently "InterviewIQ/video"; forward unchanged
 };
 export type SignedParamsResponse = ApiSuccessResponse<
   InterviewVideoSignedParams,
@@ -318,6 +321,7 @@ Cloudinary multipart field mapping (do not send the entire signed-params JSON as
 | `public_id`       | `params.cloudinaryPublicId`                   |
 | `allowed_formats` | `params.allowedFormats`                       |
 | `overwrite`       | `String(params.overwrite)` ("false")          |
+| `asset_folder`    | `params.assetFolder`                          |
 
 `resourceType` is already reflected in `uploadUrl`; `maxFileSizeBytes` is for pre-upload size validation. Neither is an extra FormData field. On upload success, use Cloudinary's `public_id` as the save request's `cloudinaryPublicId`; the backend obtains `videoUrl` and `durationSeconds` itself.
 

@@ -37,6 +37,7 @@ describe('CloudinaryInterviewVideoStorage', () => {
         timestamp: 1791799200,
         allowed_formats: 'mp4,webm',
         overwrite: false,
+        asset_folder: 'InterviewIQ/video',
       },
       'test-secret',
     );
@@ -50,6 +51,7 @@ describe('CloudinaryInterviewVideoStorage', () => {
       allowedFormats: 'mp4,webm',
       overwrite: false,
       maxFileSizeBytes: 104857600,
+      assetFolder: 'InterviewIQ/video',
     });
     expect(result.value).not.toHaveProperty('apiSecret');
   });

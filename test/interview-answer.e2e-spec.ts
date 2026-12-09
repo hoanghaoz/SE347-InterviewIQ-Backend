@@ -39,6 +39,7 @@ describe('InterviewAnswerController (e2e)', () => {
     allowedFormats: 'mp4,webm',
     overwrite: false,
     maxFileSizeBytes: 104857600,
+    assetFolder: 'InterviewIQ/video',
   };
   const answer = {
     publicId: answerId,
