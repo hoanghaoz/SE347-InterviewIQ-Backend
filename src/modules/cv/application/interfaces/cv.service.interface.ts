@@ -5,6 +5,7 @@ import {
   UpdateParsedDataRequestDto,
 } from '../dtos/cv.request.dto';
 import {
+  CvFileUrlResponseDto,
   CvParseResponseDto,
   CvResponseDto,
   CvSignedParamsResponseDto,
@@ -29,6 +30,11 @@ export abstract class ICvService {
     userPublicId: string,
     cvPublicId: string,
   ): Promise<Result<CvResponseDto, AppError>>;
+
+  abstract getCvFileUrlAsync(
+    userPublicId: string,
+    cvPublicId: string,
+  ): Promise<Result<CvFileUrlResponseDto, AppError>>;
 
   abstract parseCvAsync(
     userPublicId: string,

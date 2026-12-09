@@ -22,6 +22,7 @@ import {
   UpdateParsedDataRequestDto,
 } from '../application/dtos/cv.request.dto';
 import {
+  CvFileUrlResponseDto,
   CvParseResponseDto,
   CvResponseDto,
   CvSignedParamsResponseDto,
@@ -109,6 +110,24 @@ export class CvController {
     return result.match(
       (dto) =>
         new ApiSuccessResponse(HttpStatus.OK, dto, 'CV retrieved successfully'),
+      (error) => {
+        throw toHttpException(error);
+      },
+    );
+  }
+
+  // A short-lived link to view the PDF. The stored fileUrl cannot be opened by a
+  // browser: Cloudinary refuses public delivery of PDFs (401).
+  @Get(':id/file-url')
+  @Auth([CommonUserRole.ADMIN, CommonUserRole.USER])
+  async getCvFileUrlAsync(
+    @User() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) cvPublicId: string,
+  ): Promise<ApiSuccessResponse<CvFileUrlResponseDto>> {
+    const result = await this.cvService.getCvFileUrlAsync(user.sub, cvPublicId);
+
+    return result.match(
+      (dto) => new ApiSuccessResponse(HttpStatus.OK, dto, 'File link created'),
       (error) => {
         throw toHttpException(error);
       },
