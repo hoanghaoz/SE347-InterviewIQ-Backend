@@ -25,6 +25,7 @@ import {
   UpdateParsedDataRequestDto,
 } from '../dtos/cv.request.dto';
 import {
+  CvFileUrlResponseDto,
   CvParseResponseDto,
   CvResponseDto,
   CvSignedParamsResponseDto,
@@ -179,6 +180,35 @@ export class CvService implements ICvService {
     }
 
     return ok(toCvResponse(result.value));
+  }
+
+  async getCvFileUrlAsync(
+    userPublicId: string,
+    cvPublicId: string,
+  ): Promise<Result<CvFileUrlResponseDto, AppError>> {
+    // The query is the permission check: someone else's CV is "not found", no link.
+    const result = await this.cvRepo.getCvByPublicId(userPublicId, cvPublicId);
+    if (result.isErr()) {
+      return err(
+        new AppError(ErrorCode.InternalServerError, 'Failed to load CV'),
+      );
+    }
+    if (!result.value) {
+      return err(new AppError(ErrorCode.NotFound, 'CV not found'));
+    }
+
+    // Signed from the id stored in our database, never from anything the client sent.
+    const url = this.fileStorage.createViewUrl(result.value.cloudinaryPublicId);
+    if (url.isErr()) {
+      return err(
+        new AppError(
+          ErrorCode.InternalServerError,
+          'Failed to prepare the file link',
+        ),
+      );
+    }
+
+    return ok({ url: url.value });
   }
 
   parseCvAsync(

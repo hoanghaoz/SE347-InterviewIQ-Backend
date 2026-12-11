@@ -29,6 +29,10 @@ export abstract class ICvFileStorage {
     cloudinaryPublicId: string,
   ): Promise<Result<CvStoredFile | null, Error>>;
 
+  // A signed, short-lived link a browser can open to view the file. Signed locally,
+  // no network call. Needed because the public delivery URL of a PDF answers 401.
+  abstract createViewUrl(cloudinaryPublicId: string): Result<string, Error>;
+
   // The file bytes. null when no file exists under that id.
   abstract downloadFile(
     cloudinaryPublicId: string,

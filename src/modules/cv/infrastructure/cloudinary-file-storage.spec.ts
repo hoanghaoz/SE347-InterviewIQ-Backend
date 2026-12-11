@@ -284,4 +284,34 @@ describe('CloudinaryFileStorage', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });
+
+  describe('createViewUrl', () => {
+    const privateUrl = cloudinary.utils.private_download_url as jest.Mock;
+
+    it('signs a link to the pdf that expires after five minutes', () => {
+      const { storage } = createStorage();
+      privateUrl.mockClear();
+      const before = Math.floor(Date.now() / 1000);
+
+      const result = storage.createViewUrl('cvs/u/f');
+
+      expect(result.isOk()).toBe(true);
+      const [publicId, format, options] = (
+        privateUrl.mock.calls as unknown[][]
+      )[0] as [string, string, { expires_at: number; attachment?: boolean }];
+      expect([publicId, format]).toEqual(['cvs/u/f', 'pdf']);
+      expect(options.expires_at).toBeGreaterThanOrEqual(before + 300);
+      expect(options.expires_at).toBeLessThanOrEqual(before + 310);
+      // No attachment flag: the browser shows the PDF instead of downloading it.
+      expect(options.attachment).toBeUndefined();
+    });
+
+    it('fails without signing when the credentials are missing', () => {
+      const { storage } = createStorage({ CLOUDINARY_API_SECRET: '' });
+      privateUrl.mockClear();
+
+      expect(storage.createViewUrl('cvs/u/f').isErr()).toBe(true);
+      expect(privateUrl).not.toHaveBeenCalled();
+    });
+  });
 });

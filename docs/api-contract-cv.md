@@ -20,6 +20,7 @@ Then `POST /api/cvs/:id/parse` fills `parsedData`. To change the file of an exis
 | POST | `/api/cvs` | Save the uploaded file as a CV (`PENDING`) | 201 |
 | GET | `/api/cvs` | The user's CVs, newest first | 200 |
 | GET | `/api/cvs/:id` | One CV with `fileUrl` and `parsedData` | 200 |
+| GET | `/api/cvs/:id/file-url` | Short-lived link to view the PDF | 200 |
 | POST | `/api/cvs/:id/parse` | Read the PDF and fill `parsedData` | 200 |
 | PATCH | `/api/cvs/:id/parsed-data` | Replace `parsedData` by hand | 200 |
 | PUT | `/api/cvs/:id/file` | Point the CV at a newly uploaded file | 200 |
@@ -78,6 +79,20 @@ Runs synchronously and can take tens of seconds (set the client timeout to about
 The exact technical cause is in the server log.
 
 Only `PENDING` and `FAILED` CVs can be parsed, so a retry after `FAILED` is allowed and a manual edit is never overwritten. A CV stuck in `PROCESSING` for more than 3 minutes (the server died) can be parsed again.
+
+### GET /api/cvs/:id/file-url
+
+A short-lived link to view the PDF. Open `data.url` in a new tab; do not store it.
+`fileUrl` in the CV response cannot be opened by a browser: Cloudinary refuses public
+delivery of PDFs (HTTP 401).
+
+```json
+{ "url": "https://api.cloudinary.com/v1_1/<cloud>/image/download?...&signature=..." }
+```
+
+- The link expires after 5 minutes; ask again for a new one.
+- The browser shows the file inline (`application/pdf`).
+- 404 if the CV does not exist or belongs to someone else (no link is signed).
 
 ### PUT /api/cvs/:id/file
 

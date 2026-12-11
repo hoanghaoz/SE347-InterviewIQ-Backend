@@ -69,6 +69,10 @@ describe('CvService', () => {
       ReturnType<ICvFileStorage['getFile']>,
       Parameters<ICvFileStorage['getFile']>
     >(),
+    createViewUrl: jest.fn<
+      ReturnType<ICvFileStorage['createViewUrl']>,
+      Parameters<ICvFileStorage['createViewUrl']>
+    >(),
     downloadFile: jest.fn<
       ReturnType<ICvFileStorage['downloadFile']>,
       Parameters<ICvFileStorage['downloadFile']>
@@ -311,6 +315,50 @@ describe('CvService', () => {
       const result = await service.getCvAsync(userPublicId, 'any-id');
 
       expect(result.isErr() && result.error.code).toBe(ErrorCode.NotFound);
+    });
+  });
+
+  describe('getCvFileUrlAsync', () => {
+    const cvId = '22222222-2222-4222-8222-222222222222';
+
+    it('signs a link for the file stored with the CV', async () => {
+      repo.getCvByPublicId.mockResolvedValue(ok(savedCv()));
+      storage.createViewUrl.mockReturnValue(ok('https://signed.example/view'));
+
+      const result = await service.getCvFileUrlAsync(userPublicId, cvId);
+
+      expect(result._unsafeUnwrap()).toEqual({
+        url: 'https://signed.example/view',
+      });
+      expect(repo.getCvByPublicId).toHaveBeenCalledWith(userPublicId, cvId);
+      expect(storage.createViewUrl).toHaveBeenCalledWith(ownFileId);
+    });
+
+    it("signs nothing for a missing or someone else's CV (404)", async () => {
+      repo.getCvByPublicId.mockResolvedValue(ok(null));
+
+      const result = await service.getCvFileUrlAsync(userPublicId, cvId);
+
+      expect(result.isErr() && result.error.code).toBe(ErrorCode.NotFound);
+      expect(storage.createViewUrl).not.toHaveBeenCalled();
+    });
+
+    it('hides database and storage errors behind a 500', async () => {
+      repo.getCvByPublicId.mockResolvedValue(err(new Error('db secret')));
+      const dbFailure = await service.getCvFileUrlAsync(userPublicId, cvId);
+
+      repo.getCvByPublicId.mockResolvedValue(ok(savedCv()));
+      storage.createViewUrl.mockReturnValue(err(new Error('no api secret')));
+      const storageFailure = await service.getCvFileUrlAsync(
+        userPublicId,
+        cvId,
+      );
+
+      for (const result of [dbFailure, storageFailure]) {
+        if (result.isOk()) throw new Error('expected an error');
+        expect(result.error.code).toBe(ErrorCode.InternalServerError);
+        expect(result.error.message).not.toContain('secret');
+      }
     });
   });
 

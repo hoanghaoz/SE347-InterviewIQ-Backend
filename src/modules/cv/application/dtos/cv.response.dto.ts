@@ -82,6 +82,16 @@ export class CvParseResponseDto extends CvResponseDto {
   failureReason!: ParseFailureReason | null;
 }
 
+// Answer of GET /api/cvs/:id/file-url.
+export class CvFileUrlResponseDto {
+  @ApiProperty({
+    description: 'Signed link to view the PDF; expires after 5 minutes',
+    example:
+      'https://api.cloudinary.com/v1_1/demo/image/download?expires_at=...&signature=...',
+  })
+  url!: string;
+}
+
 // One item of GET /api/cvs: no fileUrl / parsedData, to keep the list light.
 export class CvSummaryResponseDto {
   @ApiProperty({

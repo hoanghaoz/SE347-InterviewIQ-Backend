@@ -17,12 +17,13 @@ describe('CvController', () => {
       Reflect.hasMetadata(METHOD_METADATA, prototype[name] as object),
   );
 
-  it('finds the 8 CV routes', () => {
+  it('finds the 9 CV routes', () => {
     expect(routeNames.sort()).toEqual([
       'createCvAsync',
       'createSignedParamsAsync',
       'deleteCvAsync',
       'getCvAsync',
+      'getCvFileUrlAsync',
       'getCvsAsync',
       'parseCvAsync',
       'replaceCvFileAsync',
@@ -37,6 +38,7 @@ describe('CvController', () => {
     'createSignedParamsAsync',
     'deleteCvAsync',
     'getCvAsync',
+    'getCvFileUrlAsync',
     'getCvsAsync',
     'parseCvAsync',
     'replaceCvFileAsync',
