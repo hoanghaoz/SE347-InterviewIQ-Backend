@@ -5,7 +5,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { CORS_ORIGINS } from './shared/common/cors.config';
+import { corsOriginCallback } from './shared/common/cors.config';
 import { AllExceptionsFilter } from './shared/common/exceptions.filter';
 import { OtelLogger } from './shared/telemetry/otel-logger';
 
@@ -29,7 +29,7 @@ async function bootstrap() {
     },
   });
   app.enableCors({
-    origin: CORS_ORIGINS,
+    origin: corsOriginCallback,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
