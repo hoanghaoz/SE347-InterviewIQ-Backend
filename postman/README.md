@@ -1,6 +1,6 @@
 # MockMate Live API Test Suite (Postman + Newman + Realtime SSE/WS)
 
-Bộ kiểm thử API tích hợp toàn diện cho **47 HTTP/SSE endpoints + 1 WebSocket Gateway (`/cheat-logs`)** trên hạ tầng thực tế (**PostgreSQL + `pg-boss` + Redis + Mailpit + Cloudinary + Gemini/Groq**).
+Bộ kiểm thử API tích hợp toàn diện cho **49 HTTP/SSE endpoints + 1 WebSocket Gateway (`/cheat-logs`)** trên hạ tầng thực tế (**PostgreSQL + `pg-boss` + Redis + Mailpit + Cloudinary + Gemini/Groq**).
 
 ## 1. Cấu trúc thư mục
 
@@ -31,7 +31,7 @@ Bộ kiểm thử API tích hợp toàn diện cho **47 HTTP/SSE endpoints + 1 W
 
 ## 3. Chạy kiểm thử tự động
 
-### A. Chạy Newman CLI (47 HTTP/SSE endpoints)
+### A. Chạy Newman CLI (49 HTTP/SSE endpoints)
 
 ```bash
 npx --yes -p newman -p newman-reporter-htmlextra newman run postman/mockmate-api.postman_collection.json \

@@ -90,7 +90,9 @@ import { IInterviewService } from '../src/modules/interview/application/interfac
 import { InterviewAnswerService } from '../src/modules/interview/application/services/interview-answer.service';
 import { InterviewService } from '../src/modules/interview/application/services/interview.service';
 import { Interview } from '../src/modules/interview/domain/entities/interview.entity';
+import { DELETABLE_SESSION_STATUSES } from '../src/modules/interview/domain/constants/interview-session.constants';
 import { CommonSessionStatus } from '../src/modules/interview/domain/enums/interview-enum';
+import { InterviewDeleteConflictError } from '../src/modules/interview/domain/errors/interview-domain.error';
 import {
   AuthorizedInterviewQuestion,
   IInterviewAnswerRepository,
@@ -315,6 +317,7 @@ type StoredSessionRecord = {
   startedAt: Date | null;
   submittedAt: Date | null;
   completedAt: Date | null;
+  deletedAt: Date | null;
   createdAt: Date;
   questions: StoredQuestion[];
   answers: Map<string, StoredAnswerRecord>;
@@ -555,6 +558,7 @@ class InMemoryPlatformStore
       startedAt: null,
       submittedAt: null,
       completedAt: null,
+      deletedAt: null,
       createdAt: new Date(),
       questions: [],
       answers: new Map(),
@@ -569,7 +573,11 @@ class InMemoryPlatformStore
     userPublicId: string,
   ): Promise<Result<InterviewSessionAuthorizeResult | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || session.ownerPublicId !== userPublicId) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
       return Promise.resolve(ok(null));
     }
     return Promise.resolve(
@@ -615,7 +623,7 @@ class InMemoryPlatformStore
     pagination: PaginationRequest,
   ): Promise<Result<PageResult<InterviewSessionData>, Error>> {
     const list = [...this.sessions.values()]
-      .filter((s) => s.ownerPublicId === userPublicId)
+      .filter((s) => s.ownerPublicId === userPublicId && s.deletedAt === null)
       .map((s) => ({
         sessionPublicId: s.publicId,
         title: s.title,
@@ -641,7 +649,11 @@ class InMemoryPlatformStore
     userPublicId: string,
   ): Promise<Result<GenerationContext | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || session.ownerPublicId !== userPublicId) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
       return Promise.resolve(ok(null));
     }
     const cv = this.findCvById(session.cvId);
@@ -695,7 +707,11 @@ class InMemoryPlatformStore
     userPublicId: string,
   ): Promise<Result<SessionQuestions | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || session.ownerPublicId !== userPublicId) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
       return Promise.resolve(ok(null));
     }
     return Promise.resolve(
@@ -710,7 +726,11 @@ class InMemoryPlatformStore
     questionPublicId: string,
   ): Promise<Result<AuthorizedInterviewQuestion | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || session.ownerPublicId !== userPublicId) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
       return Promise.resolve(ok(null));
     }
     const exists = session.questions.some(
@@ -755,7 +775,8 @@ class InMemoryPlatformStore
     sessionPublicId: string,
   ): Promise<Result<SessionScoringContext | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session) return Promise.resolve(ok(null));
+    if (!session || session.deletedAt !== null)
+      return Promise.resolve(ok(null));
     const cv = this.findCvById(session.cvId);
     return Promise.resolve(
       ok({
@@ -844,7 +865,12 @@ class InMemoryPlatformStore
     sessionPublicId: string,
   ): Promise<Result<ScoringResult | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || !session.score || !session.summary) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      !session.score ||
+      !session.summary
+    ) {
       return Promise.resolve(ok(null));
     }
     const timeline = session.questions.map((q) => {
@@ -874,7 +900,8 @@ class InMemoryPlatformStore
     sessionPublicId: string,
   ): Promise<Result<SessionOwnerInfo | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session) return Promise.resolve(ok(null));
+    if (!session || session.deletedAt !== null)
+      return Promise.resolve(ok(null));
     return Promise.resolve(
       ok({
         userId: session.userId,
@@ -889,7 +916,7 @@ class InMemoryPlatformStore
     userPublicId: string,
   ): Promise<Result<InterviewHistoryPage, Error>> {
     const items = [...this.sessions.values()]
-      .filter((s) => s.ownerPublicId === userPublicId)
+      .filter((s) => s.ownerPublicId === userPublicId && s.deletedAt === null)
       .map((s) => ({
         sessionPublicId: s.publicId,
         title: s.title,
@@ -910,7 +937,11 @@ class InMemoryPlatformStore
     sessionPublicId: string,
   ): Promise<Result<InterviewHistoryDetailData | null, Error>> {
     const session = this.sessions.get(sessionPublicId);
-    if (!session || session.ownerPublicId !== userPublicId) {
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
       return Promise.resolve(ok(null));
     }
     const cv = this.findCvById(session.cvId);
@@ -965,6 +996,26 @@ class InMemoryPlatformStore
     );
   }
 
+  deleteInterview(
+    userPublicId: string,
+    sessionPublicId: string,
+    deletedAt: Date,
+  ): Promise<Result<boolean, Error>> {
+    const session = this.sessions.get(sessionPublicId);
+    if (
+      !session ||
+      session.deletedAt !== null ||
+      session.ownerPublicId !== userPublicId
+    ) {
+      return Promise.resolve(ok(false));
+    }
+    if (!DELETABLE_SESSION_STATUSES.includes(session.status)) {
+      return Promise.resolve(err(new InterviewDeleteConflictError()));
+    }
+    session.deletedAt = deletedAt;
+    return Promise.resolve(ok(true));
+  }
+
   getInterviewStats(
     userPublicId: string,
     _filter: unknown,
@@ -973,6 +1024,7 @@ class InMemoryPlatformStore
     const completed = [...this.sessions.values()].filter(
       (s) =>
         s.ownerPublicId === userPublicId &&
+        s.deletedAt === null &&
         s.status === CommonSessionStatus.COMPLETED &&
         s.score !== null,
     );
@@ -1102,6 +1154,12 @@ class FakeCvFileStorage implements ICvFileStorage {
     return Promise.resolve(ok(this.files.get(cloudinaryPublicId) ?? null));
   }
 
+  createViewUrl(cloudinaryPublicId: string): Result<string, Error> {
+    return ok(
+      `https://api.cloudinary.com/v1_1/demo/image/download?public_id=${encodeURIComponent(cloudinaryPublicId)}&signature=fake-sig`,
+    );
+  }
+
   downloadFile(
     cloudinaryPublicId: string,
   ): Promise<Result<Uint8Array | null, Error>> {
@@ -1151,6 +1209,7 @@ class FakeInterviewVideoStorage implements IInterviewVideoStorage {
       allowedFormats: 'webm,mp4',
       overwrite: false,
       maxFileSizeBytes: 50 * 1024 * 1024,
+      assetFolder: 'InterviewIQ/video',
     });
   }
 
@@ -1190,7 +1249,7 @@ describe('Cross-Module System Workflow (e2e)', () => {
   ): Promise<string> => {
     await request(app.getHttpServer())
       .post('/api/auth/register')
-      .send({ email, password: 'Str0ngPassword1', fullName })
+      .send({ email, password: 'Str0ngPassword1!', fullName })
       .expect(200);
 
     const otp = emailSender.otps.get(email);
@@ -1807,5 +1866,102 @@ describe('Cross-Module System Workflow (e2e)', () => {
       .get(`/api/scoring/sessions/${sessionIdA}/result`)
       .set('Authorization', `Bearer ${tokenB}`)
       .expect(403);
+  });
+
+  it('Scenario 3: blocks deleting IN_PROGRESS sessions (409), allows soft-deleting COMPLETED sessions (200), and hides them across history & scoring', async () => {
+    const tokenA = await registerAndVerify(
+      'soft-delete-a@mockmate.dev',
+      'Soft Delete A',
+    );
+    const tokenB = await registerAndVerify(
+      'soft-delete-b@mockmate.dev',
+      'Soft Delete B',
+    );
+    const cvId = await uploadAndParseCv(tokenA);
+
+    // Create & start an IN_PROGRESS session -> DELETE must return 409
+    const activeRes = await request(app.getHttpServer())
+      .post('/api/interview-session')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        cvPublicId: cvId,
+        title: 'Active Session Cannot Be Deleted',
+        jobDescription: 'Backend NestJS role',
+      })
+      .expect(201);
+    const activeSessionId = (
+      activeRes.body as SuccessEnvelope<{ publicId: string }>
+    ).data.publicId;
+
+    await request(app.getHttpServer())
+      .post(`/api/interview-session/${activeSessionId}/start`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .delete(`/api/interviews/${activeSessionId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(409);
+
+    // Submit & score -> session becomes COMPLETED -> User B gets 404, User A soft-deletes -> 200
+    const submitRes = await request(app.getHttpServer())
+      .post(`/api/interview-session/${activeSessionId}/submit`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ cvPublicId: cvId, totalQuestions: 1, durationSeconds: 15 })
+      .expect(202);
+    const jobId = (submitRes.body as SuccessEnvelope<{ jobId: string }>).data
+      .jobId;
+    const storedJob = pgBoss.jobs.get(jobId)!;
+    await workerService.handleJob({
+      id: storedJob.id,
+      name: 'scoring-jobs',
+      data: storedJob.data,
+      retrycount: 0,
+      retrylimit: 3,
+    } as unknown as Job<ScoringJobData>);
+    pgBoss.markCompleted(jobId);
+
+    // User B cannot delete User A's session -> 404
+    await request(app.getHttpServer())
+      .delete(`/api/interviews/${activeSessionId}`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(404);
+
+    // User A soft-deletes COMPLETED session -> 200
+    await request(app.getHttpServer())
+      .delete(`/api/interviews/${activeSessionId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    // Re-deleting or reading history/scoring/stats must hide the soft-deleted session
+    await request(app.getHttpServer())
+      .delete(`/api/interviews/${activeSessionId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(`/api/interviews/${activeSessionId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(`/api/scoring/sessions/${activeSessionId}/result`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(404);
+
+    const historyRes = await request(app.getHttpServer())
+      .get('/api/interviews')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+    expect(
+      (historyRes.body as SuccessEnvelope<{ items: unknown[] }>).data.items,
+    ).toHaveLength(0);
+
+    const statsRes = await request(app.getHttpServer())
+      .get('/api/interviews/stats')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+    expect(
+      (statsRes.body as SuccessEnvelope<{ completedSessions: number }>).data
+        .completedSessions,
+    ).toBe(0);
   });
 });

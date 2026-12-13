@@ -284,10 +284,14 @@ class FakeCvFileStorage implements ICvFileStorage {
     CvStoredFile & { bytesContent: Uint8Array | null }
   >();
   readonly deletedIds: string[] = [];
+  readonly signedViewIds: string[] = [];
+  failNextViewUrl = false;
 
   reset(): void {
     this.files.clear();
     this.deletedIds.length = 0;
+    this.signedViewIds.length = 0;
+    this.failNextViewUrl = false;
   }
 
   putPdf(
@@ -326,6 +330,17 @@ class FakeCvFileStorage implements ICvFileStorage {
     }
     return Promise.resolve(
       ok({ url: file.url, bytes: file.bytes, format: file.format }),
+    );
+  }
+
+  createViewUrl(cloudinaryPublicId: string): Result<string, Error> {
+    this.signedViewIds.push(cloudinaryPublicId);
+    if (this.failNextViewUrl) {
+      this.failNextViewUrl = false;
+      return err(new Error('Cloudinary signing secret missing'));
+    }
+    return ok(
+      `https://api.cloudinary.com/v1_1/demo/image/download?public_id=${encodeURIComponent(cloudinaryPublicId)}&expires_at=1760000300&signature=fake-view-sig`,
     );
   }
 
@@ -857,6 +872,50 @@ describe('CvController (e2e)', () => {
         .get(`/api/cvs/${cvPublicId}`)
         .set(authHeader())
         .expect(404);
+    });
+  });
+
+  describe('GET /api/cvs/:id/file-url', () => {
+    it('returns a short-lived signed view link for owner, blocks foreign/missing/invalid UUID, and hides storage errors', async () => {
+      const { cvPublicId, cloudinaryPublicId } =
+        await createUploadedCv('viewable.pdf');
+
+      // Happy path -> 200 OK with signed URL
+      const okRes = await request(app.getHttpServer())
+        .get(`/api/cvs/${cvPublicId}/file-url`)
+        .set(authHeader())
+        .expect(200);
+      const okBody = okRes.body as SuccessEnvelope<{ url: string }>;
+      expect(okBody.message).toBe('File link created');
+      expect(okBody.data.url).toContain('image/download');
+      expect(okBody.data.url).toContain(encodeURIComponent(cloudinaryPublicId));
+
+      // Invalid UUID -> 400
+      await request(app.getHttpServer())
+        .get('/api/cvs/not-a-uuid/file-url')
+        .set(authHeader())
+        .expect(400);
+
+      // Foreign user -> 404 and must NOT sign a view link
+      const signedCountBeforeForeign = storage.signedViewIds.length;
+      await request(app.getHttpServer())
+        .get(`/api/cvs/${cvPublicId}/file-url`)
+        .set(authHeader(otherUserToken))
+        .expect(404);
+      expect(storage.signedViewIds).toHaveLength(signedCountBeforeForeign);
+
+      // Unauthenticated -> 401
+      await request(app.getHttpServer())
+        .get(`/api/cvs/${cvPublicId}/file-url`)
+        .expect(401);
+
+      // Storage signing error -> 500 without leaking secret details
+      storage.failNextViewUrl = true;
+      const errRes = await request(app.getHttpServer())
+        .get(`/api/cvs/${cvPublicId}/file-url`)
+        .set(authHeader())
+        .expect(500);
+      expect(JSON.stringify(errRes.body)).not.toContain('secret');
     });
   });
 });

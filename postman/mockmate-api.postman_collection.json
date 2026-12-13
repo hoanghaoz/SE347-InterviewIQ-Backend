@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "mockmate-live-api-collection-v1",
-    "name": "MockMate AI — Full Live API Suite (47 HTTP/SSE Endpoints)",
-    "description": "Sequential chained live API verification covering all 47 HTTP/SSE endpoints across Auth (with Mailpit OTP), User Profile, CV Upload/Parse (Cloudinary + LLM), Interview Sessions, Question Generation, Question Bank, Video Answers, Cheat Logs, pg-boss Scoring Queue, History/Stats/AI Insights, Security IDOR/RBAC, and Internal Guard.",
+    "name": "MockMate AI — Full Live API Suite (49 HTTP/SSE Endpoints)",
+    "description": "Sequential chained live API verification covering all 49 HTTP/SSE endpoints across Auth (with Mailpit OTP), User Profile, CV Upload/Parse (Cloudinary + LLM), Interview Sessions, Question Generation, Question Bank, Video Answers, Cheat Logs, pg-boss Scoring Queue, History/Stats/AI Insights, Security IDOR/RBAC, and Internal Guard.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -85,6 +85,48 @@
     {
       "name": "01. Authentication & Mailpit OTP",
       "item": [
+        {
+          "name": "01.0 Reject Weak Password Registration (400 Password Policy)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects weak password with 400 and lists all 3 policy rules', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const pwErr = (json.errors || []).find((e) => e.field === 'password');",
+                  "  pm.expect(pwErr).to.be.an(\"object\");",
+                  "  pm.expect(pwErr.messages).to.include('Password must contain at least one uppercase letter');",
+                  "  pm.expect(pwErr.messages).to.include('Password must contain at least one number');",
+                  "  pm.expect(pwErr.messages).to.include('Password must contain at least one special character');",
+                  "  pm.expect(pm.response.text()).to.not.include('weakpassword');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userAEmail}}\",\n  \"password\": \"weakpassword\",\n  \"fullName\": \"Weak Password Candidate\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
         {
           "name": "01.1 Register User A (POST /api/auth/register)",
           "event": [
@@ -1369,6 +1411,41 @@
           }
         },
         {
+          "name": "03.6b Get CV Signed View Link (GET /api/cvs/:id/file-url)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Returns short-lived signed Cloudinary PDF view URL', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.message).to.eql('File link created');",
+                  "  pm.expect(json.data.url).to.be.a('string').and.include('image/download');",
+                  "  pm.expect(json.data.url).to.include('signature=');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}/file-url",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "03.7 Parse CV With Real unpdf + LLM (POST /api/cvs/:id/parse)",
           "event": [
             {
@@ -1766,6 +1843,37 @@
               }
             ],
             "url": "{{baseUrl}}/api/cvs/{{cv2Id}}"
+          }
+        },
+        {
+          "name": "03.16b Deleted CV File URL Returns 404 (GET /api/cvs/:id/file-url)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 404 for deleted CV file-url without signing', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/cvs/{{cv2Id}}/file-url",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]
@@ -2165,13 +2273,15 @@
                   "  pm.expect(json.data.uploadUrl).to.include('/video/upload');",
                   "  pm.expect(json.data.resourceType).to.eql('video');",
                   "  pm.expect(json.data.overwrite).to.eql(false);",
+                  "  pm.expect(json.data.assetFolder).to.eql('InterviewIQ/video');",
                   "});",
                   "pm.collectionVariables.set('vid1UploadUrl', json.data.uploadUrl);",
                   "pm.collectionVariables.set('vid1ApiKey', json.data.apiKey);",
                   "pm.collectionVariables.set('vid1Timestamp', String(json.data.timestamp));",
                   "pm.collectionVariables.set('vid1Signature', json.data.signature);",
                   "pm.collectionVariables.set('vid1CloudPublicId', json.data.cloudinaryPublicId);",
-                  "pm.collectionVariables.set('vid1AllowedFormats', json.data.allowedFormats);"
+                  "pm.collectionVariables.set('vid1AllowedFormats', json.data.allowedFormats);",
+                  "pm.collectionVariables.set('vid1AssetFolder', json.data.assetFolder);"
                 ]
               }
             }
@@ -2247,6 +2357,11 @@
                 {
                   "key": "overwrite",
                   "value": "false",
+                  "type": "text"
+                },
+                {
+                  "key": "asset_folder",
+                  "value": "{{vid1AssetFolder}}",
                   "type": "text"
                 }
               ]
@@ -2719,6 +2834,39 @@
               }
             ],
             "url": "{{baseUrl}}/api/interview-session/{{session2Id}}/start"
+          }
+        },
+        {
+          "name": "07.3b Block Deleting IN_PROGRESS Session (DELETE /api/interviews/:id -> 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Rejects deleting IN_PROGRESS session with 409 CONFLICT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(json.code).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/{{session2Id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -3270,6 +3418,37 @@
           }
         },
         {
+          "name": "08.5b [IDOR] User B Cannot Get User A CV File URL (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('User B is blocked from signing User A CV file URL (404)', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/cvs/{{cvId}}/file-url",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userBAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "08.6 [IDOR] User B Cannot Read User A Interview Detail (404)",
           "event": [
             {
@@ -3293,6 +3472,37 @@
               }
             ],
             "url": "{{baseUrl}}/api/interviews/{{session1Id}}"
+          }
+        },
+        {
+          "name": "08.6b [IDOR] User B Cannot Delete User A Interview (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('User B cannot delete User A interview session (404)', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/{{session1Id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userBAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -3551,6 +3761,167 @@
               }
             ],
             "url": "{{baseUrl}}/api/interviews/{{session1Id}}"
+          }
+        },
+        {
+          "name": "08.16 [Soft Delete] User A Deletes Completed Session #2 (DELETE /api/interviews/:id -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Soft-deletes COMPLETED session #2 with 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data).to.eql(null);",
+                  "  pm.expect(json.message).to.eql('Interview deleted');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/{{session2Id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08.17 [Soft Delete] Re-Deleting Session #2 Returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Re-deleting an already soft-deleted session returns 404', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/{{session2Id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08.18 [Soft Delete] Deleted Session Hidden From History Detail (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Soft-deleted session is hidden from GET /api/interviews/:id (404)', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/{{session2Id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08.19 [Soft Delete] Deleted Session Hidden From Scoring Result (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Soft-deleted session is hidden from GET /api/scoring/sessions/:id/result (404)', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/scoring/sessions/{{session2Id}}/result",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08.20 [Soft Delete] Deleting Completed Session Marks AI Insight Stale",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('GET /api/interviews/insight reports isStale=true and completedSessions=1 after deletion', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.data.isStale).to.eql(true);",
+                  "  pm.expect(json.data.completedSessions).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/interviews/insight",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]

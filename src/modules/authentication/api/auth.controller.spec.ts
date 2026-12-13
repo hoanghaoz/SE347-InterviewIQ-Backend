@@ -6,6 +6,7 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
+import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'crypto';
 import { err, ok } from 'neverthrow';
 import { CommonUserRole } from '../../../shared/common/commonEnum';
@@ -14,6 +15,15 @@ import { JwtAuthGuard } from '../../../shared/common/jwt.guard';
 import type { JwtPayload } from '../../../shared/common/jwt.payload.interface';
 import { Roles } from '../../../shared/decorators/roles.decorator';
 import { RolesGuard } from '../../../shared/decorators/roles.guard';
+import {
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResendRegistrationOtpDto,
+  ResetPasswordDto,
+  VerifyPasswordResetOtpDto,
+  VerifyRegistrationDto,
+} from '../application/dtos/auth.request.dto';
 import { IAuthService } from '../application/interfaces/auth.service.interface';
 import { AuthController } from './auth.controller';
 
@@ -179,7 +189,7 @@ describe('AuthController', () => {
     it('registerAsync returns 200 OK with the registered email', async () => {
       const request = {
         email,
-        password: 'Str0ngPass',
+        password: 'Str0ngPass!',
         fullName: 'Nguyen Van A',
       };
       registerAsync.mockResolvedValue(ok(undefined));
@@ -220,7 +230,7 @@ describe('AuthController', () => {
     });
 
     it('loginAsync returns 200 OK with tokens', async () => {
-      const request = { email, password: 'Str0ngPass' };
+      const request = { email, password: 'Str0ngPass!' };
       loginAsync.mockResolvedValue(ok(mockTokens));
 
       const response = await controller.loginAsync(request);
@@ -292,7 +302,7 @@ describe('AuthController', () => {
       const request = {
         email,
         resetToken: 'one-time-reset-token',
-        newPassword: 'N3wStr0ngPass',
+        newPassword: 'N3wStr0ngPass!',
       };
       resetPasswordAsync.mockResolvedValue(ok(undefined));
 
@@ -307,8 +317,8 @@ describe('AuthController', () => {
 
     it('changePasswordAsync passes user.sub (UUID) and returns 200 OK', async () => {
       const request = {
-        currentPassword: 'Str0ngPass',
-        newPassword: 'N3wStr0ngPass',
+        currentPassword: 'Str0ngPass!',
+        newPassword: 'N3wStr0ngPass!',
       };
       changePasswordAsync.mockResolvedValue(ok(undefined));
 
@@ -336,7 +346,7 @@ describe('AuthController', () => {
           );
           return controller.registerAsync({
             email,
-            password: 'Str0ngPass',
+            password: 'Str0ngPass!',
             fullName: 'Nguyen Van A',
           });
         },
@@ -482,7 +492,7 @@ describe('AuthController', () => {
           return controller.resetPasswordAsync({
             email,
             resetToken: 'bad-token',
-            newPassword: 'N3wStr0ngPass',
+            newPassword: 'N3wStr0ngPass!',
           });
         },
       },
@@ -504,7 +514,7 @@ describe('AuthController', () => {
           );
           return controller.changePasswordAsync(mockUser, {
             currentPassword: 'wrong',
-            newPassword: 'N3wStr0ngPass',
+            newPassword: 'N3wStr0ngPass!',
           });
         },
       },
@@ -525,5 +535,73 @@ describe('AuthController', () => {
         }
       },
     );
+  });
+
+  describe('request DTO transforms', () => {
+    it('trims and lowercases string inputs while preserving non-string inputs for validation', () => {
+      const registerOk = plainToInstance(RegisterDto, {
+        email: '  Alice@Example.COM  ',
+        password: 'Str0ngPass!',
+        fullName: '  Nguyen Van A  ',
+      });
+      expect(registerOk.email).toBe('alice@example.com');
+      expect(registerOk.fullName).toBe('Nguyen Van A');
+
+      const registerRaw = plainToInstance(RegisterDto, {
+        email: 123,
+        fullName: null,
+      });
+      expect(registerRaw.email).toBe(123);
+      expect(registerRaw.fullName).toBeNull();
+
+      const verifyReg = plainToInstance(VerifyRegistrationDto, {
+        email: '  Bob@Example.COM ',
+        otp: ' 012345 ',
+      });
+      expect(verifyReg.email).toBe('bob@example.com');
+      expect(verifyReg.otp).toBe('012345');
+      const verifyRegRaw = plainToInstance(VerifyRegistrationDto, {
+        email: 99,
+        otp: 123456,
+      });
+      expect(verifyRegRaw.email).toBe(99);
+      expect(verifyRegRaw.otp).toBe(123456);
+
+      expect(
+        plainToInstance(ResendRegistrationOtpDto, { email: '  C@D.COM ' })
+          .email,
+      ).toBe('c@d.com');
+      expect(
+        plainToInstance(ResendRegistrationOtpDto, { email: 42 }).email,
+      ).toBe(42);
+
+      expect(plainToInstance(LoginDto, { email: '  U@V.COM ' }).email).toBe(
+        'u@v.com',
+      );
+      expect(plainToInstance(LoginDto, { email: false }).email).toBe(false);
+
+      expect(
+        plainToInstance(ForgotPasswordDto, { email: '  F@G.COM ' }).email,
+      ).toBe('f@g.com');
+      expect(plainToInstance(ForgotPasswordDto, { email: 0 }).email).toBe(0);
+
+      const verifyReset = plainToInstance(VerifyPasswordResetOtpDto, {
+        email: '  R@S.COM ',
+        otp: ' 654321 ',
+      });
+      expect(verifyReset.email).toBe('r@s.com');
+      expect(verifyReset.otp).toBe('654321');
+      const verifyResetRaw = plainToInstance(VerifyPasswordResetOtpDto, {
+        email: null,
+        otp: 654321,
+      });
+      expect(verifyResetRaw.email).toBeNull();
+      expect(verifyResetRaw.otp).toBe(654321);
+
+      expect(
+        plainToInstance(ResetPasswordDto, { email: '  X@Y.COM ' }).email,
+      ).toBe('x@y.com');
+      expect(plainToInstance(ResetPasswordDto, { email: 1 }).email).toBe(1);
+    });
   });
 });
