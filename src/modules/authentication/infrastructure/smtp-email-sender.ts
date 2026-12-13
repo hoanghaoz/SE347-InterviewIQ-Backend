@@ -5,26 +5,14 @@ import { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
 import { instruments, startTimer } from '../../../shared/telemetry/metrics';
 import { withSpan } from '../../../shared/telemetry/telemetry';
+import {
+  PASSWORD_RESET_OTP_MAIL,
+  REGISTRATION_OTP_MAIL,
+  renderOtpMail,
+  type OtpMailContent,
+} from './otp-mail-content';
 
 const SMTP_TIMEOUT_MS = 10_000;
-
-type OtpMailContent = { subject: string; intro: string; warning: string };
-
-const OTP_WARNING =
-  'Mã chỉ có hiệu lực trong thời gian ngắn, không chia sẻ cho bất kỳ ai.';
-
-const REGISTRATION_OTP_MAIL: OtpMailContent = {
-  subject: 'Mã xác thực đăng ký',
-  intro: 'Mã OTP của bạn là',
-  warning: OTP_WARNING,
-};
-
-const PASSWORD_RESET_OTP_MAIL: OtpMailContent = {
-  subject: 'Mã đặt lại mật khẩu',
-  intro: 'Mã OTP đặt lại mật khẩu của bạn là',
-  // Người nhận không tự yêu cầu thì có thể ai đó đang thử chiếm tài khoản
-  warning: `${OTP_WARNING} Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.`,
-};
 
 @Injectable()
 export class SmtpEmailSender implements IEmailSender {
@@ -82,13 +70,7 @@ export class SmtpEmailSender implements IEmailSender {
           this.transporter.sendMail({
             from: this.from,
             to: email,
-            subject: content.subject,
-            text: `${content.intro} ${otp}. ${content.warning}`,
-            html: `
-          <p>${content.intro}:</p>
-          <h2 style="letter-spacing:4px">${otp}</h2>
-          <p>${content.warning}</p>
-        `,
+            ...renderOtpMail(content, otp),
           }),
       );
       return ok(undefined);

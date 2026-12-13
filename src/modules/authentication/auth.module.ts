@@ -9,7 +9,7 @@ import { IPendingRegistrationStore } from './domain/repositories/pending-registr
 import { RedisPendingRegistrationStore } from './infrastructure/redis-pending-registration-store';
 import { IPasswordHasher } from './domain/repositories/password-hasher.interface';
 import { BcryptPasswordHasher } from './infrastructure/bcrypt-password-hasher';
-import { SmtpEmailSender } from './infrastructure/smtp-email-sender';
+import { HttpEmailSender } from './infrastructure/http-email-sender';
 import { IEmailSender } from './domain/repositories/email-sender.interface';
 import { AuthService } from './application/services/auth.service';
 import { IAuthService } from './application/interfaces/auth.service.interface';
@@ -65,7 +65,7 @@ import { RedisPasswordResetTokenStore } from './infrastructure/redis-password-re
     },
     {
       provide: IEmailSender,
-      useClass: SmtpEmailSender,
+      useClass: HttpEmailSender,
     },
     {
       provide: IAuthService,
