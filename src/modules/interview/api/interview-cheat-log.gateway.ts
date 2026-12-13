@@ -10,7 +10,7 @@ import {
 import type { Namespace, Socket } from 'socket.io';
 import { toHttpException } from '../../../shared/common/app-error.mapper';
 import { CommonUserRole } from '../../../shared/common/commonEnum';
-import { CORS_ORIGINS } from '../../../shared/common/cors.config';
+import { corsOriginCallback } from '../../../shared/common/cors.config';
 import type { JwtPayload } from '../../../shared/common/jwt.payload.interface';
 import { createValidationPipe } from '../../../shared/common/validation-pipe.factory';
 import { WsAllExceptionsFilter } from '../../../shared/common/ws-exceptions.filter';
@@ -36,7 +36,7 @@ const ALLOWED_ROLES: readonly CommonUserRole[] = [
  */
 @WebSocketGateway({
   namespace: CHEAT_LOG_NAMESPACE,
-  cors: { origin: CORS_ORIGINS, credentials: true },
+  cors: { origin: corsOriginCallback, credentials: true },
 })
 @UseFilters(WsAllExceptionsFilter)
 @UsePipes(createValidationPipe())
