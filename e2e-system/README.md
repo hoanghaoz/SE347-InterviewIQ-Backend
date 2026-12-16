@@ -25,8 +25,8 @@ Bộ kiểm thử luồng người dùng đầu-cuối (Full-Stack System E2E) �
    ```
 2. Khởi chạy Backend (`http://localhost:3000`) và Frontend (`http://localhost:5173` — bắt buộc dùng `localhost` theo whitelist CORS):
    ```bash
-   # Terminal 1 (Backend)
-   cd backend && node dist/src/main.js
+   # Terminal 1 (Backend — dùng Brevo->Mailpit test bridge để tự động đọc OTP qua Mailpit)
+   cd backend && BREVO_API_KEY=local-test-brevo-key node --import ./postman/mailpit-brevo-bridge.mjs dist/src/main.js
 
    # Terminal 2 (Frontend)
    cd frontend && npx vite --host localhost --port 5173 --strictPort

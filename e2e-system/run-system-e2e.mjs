@@ -15,6 +15,7 @@ import {
   recordAndSubmitAnswer,
   registerUserViaApiAndMailpit,
   saveScreenshot,
+  submitInterviewSession,
   uploadAndParseSampleCvViaApi,
   waitForMailpitOtp,
 } from './helpers.mjs';
@@ -127,6 +128,26 @@ async function main() {
           await editBtn.waitFor({ state: 'visible', timeout: 15_000 });
           screenshots.push(await saveScreenshot(page, 'e2e-01-cv-parsed.png'));
 
+          // Verify PR #31 + #54 signed CV PDF view link (GET /api/cvs/:id/file-url)
+          const [cvPopup, fileUrlRes] = await Promise.all([
+            page.waitForEvent('popup', { timeout: 10_000 }),
+            page.waitForResponse(
+              (res) =>
+                res.url().endsWith(`/api/cvs/${uploadedCvId}/file-url`) &&
+                res.request().method() === 'GET',
+              { timeout: 15_000 },
+            ),
+            page.getByRole('button', { name: 'Xem file' }).click(),
+          ]);
+          assert.equal(fileUrlRes.status(), 200);
+          const fileUrlJson = await fileUrlRes.json();
+          assert.ok(
+            typeof fileUrlJson.data?.url === 'string' &&
+              fileUrlJson.data.url.includes('image/download'),
+            'Expected signed Cloudinary download URL from GET /api/cvs/:id/file-url',
+          );
+          await cvPopup.close();
+
           await editBtn.click();
           const toolsInput = page.getByLabel('Công cụ');
           const currentTools = await toolsInput.inputValue();
@@ -184,18 +205,10 @@ async function main() {
             await saveScreenshot(page, 'e2e-01-interview-room.png'),
           );
 
-          await page.getByRole('button', { name: 'Nộp bài phỏng vấn' }).click();
-          const submitPromise = page.waitForResponse(
-            (res) =>
-              res.url().endsWith(`/api/interview-session/${sessionId}/submit`) &&
-              res.request().method() === 'POST',
-            { timeout: 20_000 },
-          );
-          await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
-          const submitRes = await submitPromise;
+          const submitRes = await submitInterviewSession(page, sessionId);
           assert.equal(submitRes.status(), 202);
 
-          await page.getByRole('button', { name: 'Về danh sách' }).waitFor({
+          await page.getByRole('link', { name: 'Về danh sách' }).waitFor({
             state: 'visible',
             timeout: 10_000,
           });
@@ -215,6 +228,13 @@ async function main() {
           await page
             .getByText('Biểu cảm theo từng câu hỏi')
             .waitFor({ state: 'visible', timeout: 10_000 });
+          // Verify PR #26 HistoryQuestionPanel renders saved video & transcript per question
+          await page
+            .getByRole('heading', { name: 'Câu hỏi và câu trả lời' })
+            .waitFor({ state: 'visible', timeout: 10_000 });
+          await page
+            .locator('video[aria-label="Video câu trả lời 1"]')
+            .waitFor({ state: 'visible', timeout: 10_000 });
           screenshots.push(
             await saveScreenshot(page, 'e2e-01-history-result.png'),
           );
@@ -226,6 +246,16 @@ async function main() {
             .first()
             .waitFor({ state: 'visible', timeout: 10_000 });
           screenshots.push(await saveScreenshot(page, 'e2e-01-history-list.png'));
+
+          // Verify PR #26 real Dashboard stats & charts after scoring completes
+          await page.getByRole('link', { name: 'Tổng quan', exact: true }).click();
+          await page.waitForURL('**/dashboard', { timeout: 10_000 });
+          await page
+            .getByRole('heading', { name: 'Xu hướng điểm' })
+            .waitFor({ state: 'visible', timeout: 15_000 });
+          screenshots.push(
+            await saveScreenshot(page, 'e2e-01-dashboard-scored.png'),
+          );
 
           const accessToken = await page.evaluate(() =>
             JSON.parse(
@@ -345,15 +375,7 @@ async function main() {
             await recordAndSubmitAnswer(page, { transcript: '', recordMs: 1300 });
           }
 
-          await page.getByRole('button', { name: 'Nộp bài phỏng vấn' }).click();
-          const submitPromise = page.waitForResponse(
-            (res) =>
-              res.url().endsWith(`/api/interview-session/${session2Id}/submit`) &&
-              res.request().method() === 'POST',
-            { timeout: 20_000 },
-          );
-          await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
-          const submitRes = await submitPromise;
+          const submitRes = await submitInterviewSession(page, session2Id);
           assert.equal(submitRes.status(), 202);
 
           const detailLink = page.getByRole('link', {
@@ -373,7 +395,37 @@ async function main() {
             await saveScreenshot(page, 'e2e-02-rule-based-result.png'),
           );
 
-          return { seededSessionId: seededSession.id, session2Id };
+          // Verify PR #29 + #52 soft delete via DeleteInterviewDialog on /history
+          await page.getByRole('link', { name: /Lịch sử phỏng vấn/ }).click();
+          await page.waitForURL('**/history', { timeout: 10_000 });
+          const deleteBtn = page
+            .getByRole('button', { name: 'Xoá E2E-02 Bank & Rule-Based' })
+            .first();
+          await deleteBtn.waitFor({ state: 'visible', timeout: 10_000 });
+          await deleteBtn.click();
+          await page
+            .getByRole('heading', { name: 'Xoá buổi phỏng vấn?' })
+            .waitFor({ state: 'visible', timeout: 10_000 });
+          screenshots.push(
+            await saveScreenshot(page, 'e2e-02-delete-dialog.png'),
+          );
+
+          const [deleteRes] = await Promise.all([
+            page.waitForResponse(
+              (res) =>
+                res.url().endsWith(`/api/interviews/${session2Id}`) &&
+                res.request().method() === 'DELETE',
+              { timeout: 15_000 },
+            ),
+            page.getByRole('button', { name: 'Xoá buổi', exact: true }).click(),
+          ]);
+          assert.equal(deleteRes.status(), 200);
+          await page
+            .getByText('Đã xoá buổi phỏng vấn')
+            .first()
+            .waitFor({ state: 'visible', timeout: 10_000 });
+
+          return { seededSessionId: seededSession.id, session2Id, softDeleted: true };
         } finally {
           await ctx.close();
         }
@@ -437,7 +489,10 @@ async function main() {
           });
           await enableLobbyCameraAndEnter(page, 'Bắt đầu phỏng vấn');
           await page
-            .getByText(/Hệ thống đang ghi nhận|Không bật được nhận diện/)
+            .getByText(
+              /Đang giám sát|Đang tải nhận diện khuôn mặt|Chỉ ghi nhận rời tab và thoát toàn màn hình/,
+            )
+            .first()
             .waitFor({ state: 'visible', timeout: 15_000 });
 
           // 1. Trigger TAB_SWITCH (real second tab + deterministic visibilityState hidden for headless Chrome)
@@ -497,15 +552,7 @@ async function main() {
             await recordAndSubmitAnswer(page, { transcript: '', recordMs: 1200 });
           }
 
-          await page.getByRole('button', { name: 'Nộp bài phỏng vấn' }).click();
-          const submitPromise = page.waitForResponse(
-            (res) =>
-              res.url().endsWith(`/api/interview-session/${session3Id}/submit`) &&
-              res.request().method() === 'POST',
-            { timeout: 20_000 },
-          );
-          await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
-          const submitRes = await submitPromise;
+          const submitRes = await submitInterviewSession(page, session3Id);
           assert.equal(submitRes.status(), 202);
 
           const detailLink = page.getByRole('link', {
@@ -696,15 +743,7 @@ async function main() {
             }
           });
 
-          await page.getByRole('button', { name: 'Nộp bài phỏng vấn' }).click();
-          const submitPromise = page.waitForResponse(
-            (res) =>
-              res.url().endsWith(`/api/interview-session/${sessionCId}/submit`) &&
-              res.request().method() === 'POST',
-            { timeout: 20_000 },
-          );
-          await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
-          const submitRes = await submitPromise;
+          const submitRes = await submitInterviewSession(page, sessionCId);
           assert.equal(submitRes.status(), 202);
 
           // SPA navigation to /history -> /history/:sessionCId avoids cold Vite reload during 1s SSE backoff

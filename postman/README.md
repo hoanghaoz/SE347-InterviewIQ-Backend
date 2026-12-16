@@ -9,6 +9,7 @@ Bộ kiểm thử API tích hợp toàn diện cho **49 HTTP/SSE endpoints + 1 W
 - `verify-realtime.mjs`: Script xác minh các kết nối thời gian thực mà Newman HTTP không giữ mở được:
   - **Socket.IO `/cheat-logs`**: từ chối handshake không token, ghi sự kiện `cheat-log:record` (`201`), kiểm tra tính idempotent theo `clientEventId`, đối chiếu REST `GET /cheat-logs`, và chặn IDOR người dùng khác (`404`).
   - **SSE `GET /api/scoring/stream`**: mở kết nối `200 text/event-stream` đồng thời cho User A & User B, nộp bài kích hoạt worker thật, xác nhận User A nhận sự kiện `event: job-update` (`answer-scored`) và User B không bị rò rỉ sự kiện.
+- `mailpit-brevo-bridge.mjs`: Preload hook chỉ dùng cho môi trường test cục bộ (`node --import ./postman/mailpit-brevo-bridge.mjs dist/src/main.js`) để chuyển tiếp cuộc gọi `HttpEmailSender` (Brevo HTTPS API từ PR #55) sang Mailpit SMTP local (`127.0.0.1:1025`), giúp trích OTP tự động mà không sửa production code và không tốn quota Brevo.
 - `fixtures/`: Các file mẫu nhẹ, chuẩn định dạng để test upload thực tế:
   - `sample-avatar.png` (16×16 RGB PNG)
   - `sample-cv.pdf` (PDF 1.4 trích xuất được text qua `unpdf`)
@@ -25,9 +26,9 @@ Bộ kiểm thử API tích hợp toàn diện cho **49 HTTP/SSE endpoints + 1 W
    npx prisma migrate deploy
    npx prisma db seed
    npm run build
-   node dist/src/main.js
+   BREVO_API_KEY=local-test-brevo-key node --import ./postman/mailpit-brevo-bridge.mjs dist/src/main.js
    ```
-3. Đảm bảo `.env` đã cấu hình `DATABASE_URL`, `REDIS_URL`, `MAIL_HOST=localhost`, `MAIL_PORT=1025`, `CLOUDINARY_*`, và `GEMINI_API_KEY` / `GROQ_API_KEY`.
+3. Đảm bảo `.env` đã cấu hình `DATABASE_URL`, `REDIS_URL`, `MAIL_FROM`, `MAIL_HOST=localhost`, `MAIL_PORT=1025`, `CLOUDINARY_*`, và `GEMINI_API_KEY` / `GROQ_API_KEY`.
 
 ## 3. Chạy kiểm thử tự động
 

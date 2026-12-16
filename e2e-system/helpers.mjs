@@ -101,23 +101,10 @@ export async function createFakeMediaContext(browser, extraOptions = {}) {
     window.MediaRecorder = MockMediaRecorder;
 
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      const origGetUserMedia = navigator.mediaDevices.getUserMedia.bind(
-        navigator.mediaDevices,
-      );
       navigator.mediaDevices.getUserMedia = async (constraints) => {
-        try {
-          const stream = await origGetUserMedia(constraints);
-          const hasLiveAudio =
-            !constraints?.audio ||
-            stream.getAudioTracks().some((t) => t.readyState === 'live');
-          const hasLiveVideo =
-            !constraints?.video ||
-            stream.getVideoTracks().some((t) => t.readyState === 'live');
-          if (hasLiveAudio && hasLiveVideo) return stream;
-          stream.getTracks().forEach((t) => t.stop());
-        } catch {
-          // Fall back to deterministic canvas + WebAudio MediaStream when headless fake devices hiccup on Windows.
-        }
+        // Use a deterministic canvas + WebAudio MediaStream in headless Windows Chrome:
+        // Chrome's --use-fake-device-for-media-stream tracks can spontaneously emit `ended`
+        // mid-interview under MediaPipe CPU load, dropping the stream between questions.
         const tracks = [];
         if (constraints?.video) {
           const canvas = document.createElement('canvas');
@@ -333,6 +320,12 @@ export async function recordAndSubmitAnswer(
   page,
   { transcript = '', recordMs = 1600 } = {},
 ) {
+  const retryDeviceBtn = page.getByRole('button', {
+    name: /Bật camera và micro|Thử lại/,
+  });
+  if (await retryDeviceBtn.isVisible().catch(() => false)) {
+    await retryDeviceBtn.click();
+  }
   const startRecBtn = page.getByRole('button', { name: 'Bắt đầu ghi' });
   await startRecBtn.waitFor({ state: 'visible', timeout: 15_000 });
   await startRecBtn.click();
@@ -376,4 +369,29 @@ export async function recordAndSubmitAnswer(
     throw err;
   }
   await page.waitForTimeout(300);
+}
+
+export async function submitInterviewSession(page, sessionId) {
+  const submitBtn = page.getByRole('button', { name: 'Nộp bài phỏng vấn' });
+  await submitBtn.waitFor({ state: 'visible', timeout: 15_000 });
+  await page.waitForFunction(
+    () => {
+      const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Nộp bài phỏng vấn'),
+      );
+      return Boolean(btn && !btn.disabled);
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  await submitBtn.click();
+
+  const submitPromise = page.waitForResponse(
+    (res) =>
+      res.url().endsWith(`/api/interview-session/${sessionId}/submit`) &&
+      res.request().method() === 'POST',
+    { timeout: 20_000 },
+  );
+  await page.getByRole('button', { name: 'Xác nhận nộp' }).click();
+  return submitPromise;
 }
