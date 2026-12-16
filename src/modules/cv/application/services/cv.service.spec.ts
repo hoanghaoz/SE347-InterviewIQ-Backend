@@ -159,6 +159,19 @@ describe('CvService', () => {
         new RegExp(`^cvs/${userPublicId}/`),
       );
     });
+
+    it('hides storage signing errors behind a generic 500', async () => {
+      storage.createSignedUpload.mockReturnValue(
+        err(new Error('cloudinary secret')),
+      );
+
+      const result = await service.createSignedParamsAsync(userPublicId);
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to prepare the upload');
+      expect(result.error.message).not.toContain('cloudinary secret');
+    });
   });
 
   describe('createCvAsync', () => {
@@ -306,15 +319,191 @@ describe('CvService', () => {
       expect(result.error.code).toBe(ErrorCode.InternalServerError);
       expect(result.error.message).not.toContain('database secret');
     });
+
+    it('hides storage lookup errors behind a generic 500', async () => {
+      storage.getFile.mockResolvedValue(err(new Error('cloudinary secret')));
+
+      const result = await service.createCvAsync(userPublicId, {
+        fileName: 'cv.pdf',
+        cloudinaryPublicId: ownFileId,
+      });
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to read the uploaded file');
+      expect(result.error.message).not.toContain('cloudinary secret');
+      expect(repo.getUserIdByPublicId).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 when the user no longer exists', async () => {
+      storage.getFile.mockResolvedValue(
+        ok({ url: 'https://x', bytes: 1000, format: 'pdf' }),
+      );
+      repo.getUserIdByPublicId.mockResolvedValue(ok(null));
+
+      const result = await service.createCvAsync(userPublicId, {
+        fileName: 'cv.pdf',
+        cloudinaryPublicId: ownFileId,
+      });
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.Unauthorized);
+      expect(result.error.message).toBe('User no longer exists');
+      expect(repo.createCv).not.toHaveBeenCalled();
+      expect(storage.deleteFile).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a 0-byte PDF', { fileName: 'cv.pdf', bytes: 0 }],
+      ['a blank file name', { fileName: '   ', bytes: 1000 }],
+    ])(
+      'rejects %s and discards the uploaded file',
+      async (_label, { fileName, bytes }) => {
+        storage.getFile.mockResolvedValue(
+          ok({ url: 'https://x', bytes, format: 'pdf' }),
+        );
+        repo.getUserIdByPublicId.mockResolvedValue(ok(1));
+        storage.deleteFile.mockResolvedValue(ok(undefined));
+
+        const result = await service.createCvAsync(userPublicId, {
+          fileName,
+          cloudinaryPublicId: ownFileId,
+        });
+
+        expect(result.isErr() && result.error.code).toBe(ErrorCode.BadRequest);
+        expect(repo.createCv).not.toHaveBeenCalled();
+        expect(storage.deleteFile).toHaveBeenCalledWith(ownFileId);
+      },
+    );
+
+    it('hides repository create errors behind a generic 500 without deleting the file', async () => {
+      storage.getFile.mockResolvedValue(
+        ok({ url: 'https://x', bytes: 1000, format: 'pdf' }),
+      );
+      repo.getUserIdByPublicId.mockResolvedValue(ok(1));
+      repo.createCv.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.createCvAsync(userPublicId, {
+        fileName: 'cv.pdf',
+        cloudinaryPublicId: ownFileId,
+      });
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to create CV');
+      expect(result.error.message).not.toContain('database secret');
+      expect(storage.deleteFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getCvsAsync', () => {
+    it('returns CV summaries in order without exposing rawText or cloudinaryPublicId', async () => {
+      const first = savedCv({
+        parseStatus: ParseStatus.COMPLETED,
+        parsedData,
+        rawText: cvText,
+      });
+      const second = savedCv({
+        publicId: '33333333-3333-4333-8333-333333333333',
+        fileName: 'second.pdf',
+        fileSize: 2048,
+        parseStatus: ParseStatus.PENDING,
+        isActive: false,
+      });
+      repo.getCvsByUser.mockResolvedValue(ok([first, second]));
+
+      const result = await service.getCvsAsync(userPublicId);
+
+      if (result.isErr()) throw result.error;
+      expect(repo.getCvsByUser).toHaveBeenCalledWith(userPublicId);
+      expect(result.value).toEqual([
+        {
+          publicId: '22222222-2222-4222-8222-222222222222',
+          fileName: 'cv.pdf',
+          fileSize: 1000,
+          parseStatus: ParseStatus.COMPLETED,
+          isActive: true,
+          createdAt: '2026-09-28T10:00:00.000Z',
+        },
+        {
+          publicId: '33333333-3333-4333-8333-333333333333',
+          fileName: 'second.pdf',
+          fileSize: 2048,
+          parseStatus: ParseStatus.PENDING,
+          isActive: false,
+          createdAt: '2026-09-28T10:00:00.000Z',
+        },
+      ]);
+      for (const item of result.value) {
+        expect(item).not.toHaveProperty('rawText');
+        expect(item).not.toHaveProperty('cloudinaryPublicId');
+        expect(item).not.toHaveProperty('parsedData');
+        expect(item).not.toHaveProperty('fileUrl');
+      }
+    });
+
+    it('hides database errors behind a generic 500', async () => {
+      repo.getCvsByUser.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.getCvsAsync(userPublicId);
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to load CVs');
+      expect(result.error.message).not.toContain('database secret');
+    });
   });
 
   describe('getCvAsync', () => {
+    const cvId = '22222222-2222-4222-8222-222222222222';
+
+    it('returns the full CV response when owned by the user and hides internal fields', async () => {
+      repo.getCvByPublicId.mockResolvedValue(
+        ok(
+          savedCv({
+            parseStatus: ParseStatus.COMPLETED,
+            parsedData,
+            rawText: cvText,
+          }),
+        ),
+      );
+
+      const result = await service.getCvAsync(userPublicId, cvId);
+
+      if (result.isErr()) throw result.error;
+      expect(repo.getCvByPublicId).toHaveBeenCalledWith(userPublicId, cvId);
+      expect(result.value).toEqual({
+        publicId: cvId,
+        fileName: 'cv.pdf',
+        fileUrl: 'https://res.cloudinary.com/demo/image/upload/v1/cvs/x.pdf',
+        fileSize: 1000,
+        parseStatus: ParseStatus.COMPLETED,
+        parsedData,
+        isActive: true,
+        createdAt: '2026-09-28T10:00:00.000Z',
+        updatedAt: '2026-09-28T10:00:00.000Z',
+      });
+      expect(result.value).not.toHaveProperty('cloudinaryPublicId');
+      expect(result.value).not.toHaveProperty('rawText');
+    });
+
     it('returns 404 when the CV is missing or owned by someone else', async () => {
       repo.getCvByPublicId.mockResolvedValue(ok(null));
 
       const result = await service.getCvAsync(userPublicId, 'any-id');
 
       expect(result.isErr() && result.error.code).toBe(ErrorCode.NotFound);
+    });
+
+    it('hides database errors behind a generic 500', async () => {
+      repo.getCvByPublicId.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.getCvAsync(userPublicId, cvId);
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to load CV');
+      expect(result.error.message).not.toContain('database secret');
     });
   });
 
@@ -507,6 +696,18 @@ describe('CvService', () => {
       const result = await service.parseCvAsync(userPublicId, cvId);
 
       expect(result._unsafeUnwrap().parseStatus).toBe(ParseStatus.FAILED);
+      expect(savedStatus()).toBe(ParseStatus.FAILED);
+    });
+
+    it('turns a non-Error unexpected throw into FAILED with AI_FAILED reason', async () => {
+      happyPath();
+      storage.downloadFile.mockRejectedValue('non-error boom');
+
+      const result = await service.parseCvAsync(userPublicId, cvId);
+
+      const dto = result._unsafeUnwrap();
+      expect(dto.parseStatus).toBe(ParseStatus.FAILED);
+      expect(dto.failureReason).toBe(ParseFailureReason.AI_FAILED);
       expect(savedStatus()).toBe(ParseStatus.FAILED);
     });
 
@@ -743,6 +944,71 @@ describe('CvService', () => {
       expect(result.error.code).toBe(ErrorCode.InternalServerError);
       expect(result.error.message).not.toContain('database secret');
     });
+
+    it('hides lookup errors behind a generic 500 without calling storage', async () => {
+      repo.getCvByPublicId.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.replaceCvFileAsync(
+        userPublicId,
+        cvId,
+        request,
+      );
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to load CV');
+      expect(result.error.message).not.toContain('database secret');
+      expect(storage.getFile).not.toHaveBeenCalled();
+    });
+
+    it("rejects a replacement file outside the user's prefix", async () => {
+      happyPath();
+
+      const result = await service.replaceCvFileAsync(userPublicId, cvId, {
+        fileName: 'new.pdf',
+        cloudinaryPublicId: 'cvs/other-user/file-2',
+      });
+
+      expect(result.isErr() && result.error.code).toBe(ErrorCode.BadRequest);
+      expect(storage.getFile).not.toHaveBeenCalled();
+      expect(repo.replaceFile).not.toHaveBeenCalled();
+    });
+
+    it('allows replacing a CV stuck in stale PROCESSING state', async () => {
+      happyPath();
+      repo.getCvByPublicId.mockResolvedValue(
+        ok(
+          savedCv({
+            parseStatus: ParseStatus.PROCESSING,
+            updatedAt: new Date(Date.now() - 10 * 60 * 1000),
+          }),
+        ),
+      );
+
+      const result = await service.replaceCvFileAsync(
+        userPublicId,
+        cvId,
+        request,
+      );
+
+      const dto = result._unsafeUnwrap();
+      expect(dto.parseStatus).toBe(ParseStatus.PENDING);
+      expect(repo.replaceFile).toHaveBeenCalled();
+      expect(storage.deleteFile).toHaveBeenCalledWith(ownFileId);
+    });
+
+    it('does not delete the active file when replacing with the same cloudinaryPublicId', async () => {
+      happyPath();
+
+      const result = await service.replaceCvFileAsync(userPublicId, cvId, {
+        fileName: 'renamed.pdf',
+        cloudinaryPublicId: ownFileId,
+      });
+
+      const dto = result._unsafeUnwrap();
+      expect(dto.fileName).toBe('renamed.pdf');
+      expect(storage.deleteFile).not.toHaveBeenCalled();
+    });
   });
 
   describe('deleteCvAsync', () => {
@@ -754,6 +1020,19 @@ describe('CvService', () => {
       const result = await service.deleteCvAsync(userPublicId, cvId);
 
       expect(result.isErr() && result.error.code).toBe(ErrorCode.NotFound);
+      expect(storage.deleteFile).not.toHaveBeenCalled();
+      expect(repo.deleteCv).not.toHaveBeenCalled();
+    });
+
+    it('hides lookup errors behind a generic 500', async () => {
+      repo.getCvByPublicId.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.deleteCvAsync(userPublicId, cvId);
+
+      if (result.isOk()) throw new Error('expected an error');
+      expect(result.error.code).toBe(ErrorCode.InternalServerError);
+      expect(result.error.message).toBe('Failed to load CV');
+      expect(result.error.message).not.toContain('database secret');
       expect(storage.deleteFile).not.toHaveBeenCalled();
       expect(repo.deleteCv).not.toHaveBeenCalled();
     });
@@ -895,6 +1174,39 @@ describe('CvService', () => {
       expect(result._unsafeUnwrapErr().code).toBe(
         ErrorCode.InternalServerError,
       );
+    });
+
+    it('hides lookup errors behind a generic 500', async () => {
+      repo.getCvByPublicId.mockResolvedValue(err(new Error('database secret')));
+
+      const result = await service.updateParsedDataAsync(
+        userPublicId,
+        cvId,
+        editRequest,
+      );
+
+      const error = result._unsafeUnwrapErr();
+      expect(error.code).toBe(ErrorCode.InternalServerError);
+      expect(error.message).toBe('Failed to load CV');
+      expect(error.message).not.toContain('database secret');
+      expect(repo.saveParsedData).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when parsed data normalization fails', async () => {
+      repo.getCvByPublicId.mockResolvedValue(
+        ok(parsedCv(ParseStatus.COMPLETED, parsedData)),
+      );
+
+      const result = await service.updateParsedDataAsync(
+        userPublicId,
+        cvId,
+        null as unknown as Parameters<CvService['updateParsedDataAsync']>[2],
+      );
+
+      const error = result._unsafeUnwrapErr();
+      expect(error.code).toBe(ErrorCode.BadRequest);
+      expect(error.message).toBe('Parsed data must be a JSON object');
+      expect(repo.saveParsedData).not.toHaveBeenCalled();
     });
   });
 });

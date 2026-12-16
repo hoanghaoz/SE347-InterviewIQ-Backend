@@ -454,6 +454,31 @@ describe('ScoringService', () => {
       }
     });
 
+    it('should return InternalServerError when database error occurs while retrieving scoring result', async () => {
+      getSessionOwnerUserIdMock.mockResolvedValue(
+        ok({
+          userId: 10,
+          ownerPublicId: mockUserId,
+          sessionStatus: SessionStatus.COMPLETED,
+        }),
+      );
+      findSessionResultMock.mockResolvedValue(
+        err(new Error('DB read failure')),
+      );
+
+      const result = await service.getSessionResultAsync(
+        mockSessionId,
+        mockUserId,
+        CommonUserRole.USER,
+      );
+
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error.code).toBe(ErrorCode.InternalServerError);
+        expect(result.error.message).toBe('Failed to retrieve scoring result');
+      }
+    });
+
     it('should include mapped emotionTimeline from ScoringResult', async () => {
       getSessionOwnerUserIdMock.mockResolvedValue(
         ok({

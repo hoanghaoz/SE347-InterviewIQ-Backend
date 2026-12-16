@@ -91,6 +91,26 @@ describe('ScoringQueueService', () => {
         },
       );
     });
+
+    it('preserves an existing traceContext on job data instead of overwriting it', async () => {
+      mockBoss.send.mockResolvedValue('job-existing-trace');
+      const service = new ScoringQueueService(mockBoss as unknown as PgBoss);
+      const existingTrace = { traceparent: '00-existing-trace-01' };
+
+      const jobId = await service.enqueue({
+        ...mockJobData,
+        traceContext: existingTrace,
+      });
+
+      expect(jobId).toBe('job-existing-trace');
+      expect(mockBoss.send).toHaveBeenCalledWith(
+        SCORING_QUEUE_NAME,
+        { ...mockJobData, traceContext: existingTrace },
+        expect.objectContaining({
+          singletonKey: mockJobData.sessionId,
+        }),
+      );
+    });
   });
 
   describe('enqueue trace propagation', () => {
@@ -205,6 +225,26 @@ describe('ScoringQueueService', () => {
       });
       const failedResult = await service.getJob('job-failed');
       expect(failedResult?.status).toBe(ScoringJobStatus.FAILED);
+
+      mockBoss.getJobById.mockResolvedValueOnce({
+        id: 'job-cancelled',
+        data: mockJobData,
+        state: 'cancelled',
+        createdOn: new Date(),
+        completedOn: null,
+      });
+      const cancelledResult = await service.getJob('job-cancelled');
+      expect(cancelledResult?.status).toBe(ScoringJobStatus.FAILED);
+
+      mockBoss.getJobById.mockResolvedValueOnce({
+        id: 'job-expired',
+        data: mockJobData,
+        state: 'expired',
+        createdOn: new Date(),
+        completedOn: null,
+      });
+      const unknownResult = await service.getJob('job-expired');
+      expect(unknownResult?.status).toBe(ScoringJobStatus.FAILED);
     });
   });
 });

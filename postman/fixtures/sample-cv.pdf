@@ -1,0 +1,55 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 1149 >>
+stream
+BT
+/F1 11 Tf
+50 760 Td
+16 TL
+(NGUYEN VAN AN - BACKEND SOFTWARE ENGINEER) Tj
+T* (Email: nguyenvanan@example.com | Location: Ho Chi Minh City, Vietnam) Tj
+T* (SUMMARY: Backend software engineer with 2 years of experience building scalable REST APIs,) Tj
+T* (asynchronous job queues, and distributed web applications with TypeScript and NestJS.) Tj
+T* (SKILLS:) Tj
+T* (Languages: TypeScript, JavaScript, SQL) Tj
+T* (Frameworks: NestJS, Express, React) Tj
+T* (Databases: PostgreSQL, Redis) Tj
+T* (Tools: Docker, Git, Postman, GitHub Actions) Tj
+T* (EXPERIENCE:) Tj
+T* (ABC Tech Solutions - Backend Developer Intern \(2025-06 to 2025-12\)) Tj
+T* (Designed and built NestJS REST APIs, optimized PostgreSQL indexes using EXPLAIN ANALYZE,) Tj
+T* (implemented Redis caching, and containerized services with Docker.) Tj
+T* (EDUCATION:) Tj
+T* (University of Information Technology - VNU-HCM) Tj
+T* (Bachelor of Software Engineering, Graduation Year: 2026) Tj
+T* (PROJECTS:) Tj
+T* (MockMate AI - AI-powered mock interview platform \(Role: Backend Engineer\)) Tj
+T* (Built pg-boss async scoring workers, SSE realtime notifications, and Prisma data layer.) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1511
+%%EOF
