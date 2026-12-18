@@ -67,7 +67,7 @@ import { ScoringRepository } from './infrastructure/scoring.repo';
     },
     ScoringWorkerService,
   ],
-  exports: [IScoringService, IScoringRepository],
+  exports: [IScoringService, IScoringRepository, PG_BOSS_TOKEN],
 })
 export class ScoringModule implements OnModuleDestroy {
   constructor(@Inject(PG_BOSS_TOKEN) private readonly boss: PgBoss) {}
