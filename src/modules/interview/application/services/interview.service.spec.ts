@@ -58,6 +58,7 @@ describe('InterviewService', () => {
       submitInterviewSession,
       getInterviewSessions,
       startInterviewSession,
+      cancelStaleInProgressSessions: jest.fn(),
     },
     { authorizeUserCv },
     { enqueueAsync, getJobStatusAsync, getSessionResultAsync },

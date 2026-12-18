@@ -8,3 +8,7 @@ export const DELETABLE_SESSION_STATUSES: readonly CommonSessionStatus[] = [
   CommonSessionStatus.FAILED,
   CommonSessionStatus.CANCELLED,
 ];
+
+// Buổi IN_PROGRESS mở quá thời hạn này (tính từ startedAt) bị coi là bỏ quên
+// và được tự động chuyển sang CANCELLED.
+export const STALE_SESSION_MAX_AGE_HOURS = 24;
