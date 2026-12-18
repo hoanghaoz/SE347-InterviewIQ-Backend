@@ -60,4 +60,10 @@ export abstract class IInterviewRepository {
     sessionId: number,
     startedAt: Date,
   ): Promise<Result<undefined, Error>>;
+
+  // Chuyển các buổi IN_PROGRESS có startedAt < startedBefore sang CANCELLED
+  // bằng một câu UPDATE duy nhất; trả về số buổi đã hủy.
+  abstract cancelStaleInProgressSessions(
+    startedBefore: Date,
+  ): Promise<Result<number, Error>>;
 }

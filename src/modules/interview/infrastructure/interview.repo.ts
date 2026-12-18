@@ -94,6 +94,24 @@ export class InterviewRepository implements IInterviewRepository {
     }
   }
 
+  async cancelStaleInProgressSessions(
+    startedBefore: Date,
+  ): Promise<Result<number, Error>> {
+    try {
+      const { count } = await this.prismaService.interviewSession.updateMany({
+        where: {
+          status: SessionStatus.IN_PROGRESS,
+          startedAt: { lt: startedBefore },
+          deletedAt: null,
+        },
+        data: { status: SessionStatus.CANCELLED },
+      });
+      return ok(count);
+    } catch {
+      return err(new Error('Failed to cancel stale interview sessions'));
+    }
+  }
+
   async submitInterviewSession(
     sessionPublicId: string,
     data: SubmitInterviewSessionData,

@@ -48,6 +48,7 @@ describe('InterviewModule', () => {
     const boss = {
       createQueue: jest.fn().mockResolvedValue(undefined),
       work: jest.fn().mockResolvedValue(undefined),
+      schedule: jest.fn().mockResolvedValue(undefined),
       send: jest.fn().mockResolvedValue('job-id'),
       stop: jest.fn().mockResolvedValue(undefined),
     };
@@ -145,6 +146,7 @@ describe('InterviewModule', () => {
     const boss = {
       createQueue: jest.fn(),
       work: jest.fn(),
+      schedule: jest.fn(),
       send: jest.fn(),
       stop: jest.fn(),
     };

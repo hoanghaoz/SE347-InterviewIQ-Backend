@@ -604,6 +604,23 @@ class InMemoryPlatformStore
     return Promise.resolve(ok(undefined));
   }
 
+  cancelStaleInProgressSessions(
+    startedBefore: Date,
+  ): Promise<Result<number, Error>> {
+    let cancelled = 0;
+    for (const session of this.sessions.values()) {
+      if (
+        session.status === CommonSessionStatus.IN_PROGRESS &&
+        session.startedAt &&
+        session.startedAt < startedBefore
+      ) {
+        session.status = CommonSessionStatus.CANCELLED;
+        cancelled += 1;
+      }
+    }
+    return Promise.resolve(ok(cancelled));
+  }
+
   submitInterviewSession(
     sessionPublicId: string,
     data: SubmitInterviewSessionData,

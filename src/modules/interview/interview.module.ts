@@ -23,6 +23,9 @@ import { ICheatLogService } from './application/interfaces/cheat-log.service.int
 import { CheatLogService } from './application/services/cheat-log.service';
 import { ICheatLogRepository } from './domain/repositories/cheat-log.repo.interface';
 import { CheatLogRepository } from './infrastructure/cheat-log.repo';
+import { IStaleSessionCleanupService } from './application/interfaces/stale-session-cleanup.service.interface';
+import { StaleSessionCleanupService } from './application/services/stale-session-cleanup.service';
+import { StaleSessionScheduler } from './infrastructure/queue/stale-session.scheduler';
 
 @Module({
   imports: [
@@ -46,6 +49,11 @@ import { CheatLogRepository } from './infrastructure/cheat-log.repo';
     JwtAuthGuard,
     RolesGuard,
     InterviewCheatLogGateway,
+    {
+      provide: IStaleSessionCleanupService,
+      useClass: StaleSessionCleanupService,
+    },
+    StaleSessionScheduler,
     { provide: IInterviewAnswerService, useClass: InterviewAnswerService },
     { provide: ICheatLogService, useClass: CheatLogService },
     { provide: ICheatLogRepository, useClass: CheatLogRepository },

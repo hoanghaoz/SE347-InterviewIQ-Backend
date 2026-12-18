@@ -19,8 +19,16 @@ describe('InterviewRepository', () => {
   const findUnique = jest.fn();
   const findMany = jest.fn();
   const count = jest.fn();
+  const updateMany = jest.fn();
   const prisma = {
-    interviewSession: { create, update, findUnique, findMany, count },
+    interviewSession: {
+      create,
+      update,
+      updateMany,
+      findUnique,
+      findMany,
+      count,
+    },
   } as unknown as PrismaService;
   const repository = new InterviewRepository(prisma);
 
@@ -30,6 +38,7 @@ describe('InterviewRepository', () => {
     findUnique.mockReset();
     findMany.mockReset();
     count.mockReset();
+    updateMany.mockReset();
   });
 
   it('returns the publicId from the newly created session', async () => {
@@ -271,6 +280,36 @@ describe('InterviewRepository', () => {
       if (result.isOk()) throw new Error('Expected update error');
       expect(result.error).not.toBeInstanceOf(InterviewStartConflictError);
       expect(result.error.message).not.toContain('database secret');
+    });
+  });
+
+  describe('cancelStaleInProgressSessions', () => {
+    const cutoff = new Date('2026-12-17T12:00:00.000Z');
+
+    it('cancels only IN_PROGRESS, non-deleted sessions started before the cutoff', async () => {
+      updateMany.mockResolvedValue({ count: 2 });
+
+      const result = await repository.cancelStaleInProgressSessions(cutoff);
+
+      expect(result._unsafeUnwrap()).toBe(2);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          status: 'IN_PROGRESS',
+          startedAt: { lt: cutoff },
+          deletedAt: null,
+        },
+        data: { status: 'CANCELLED' },
+      });
+    });
+
+    it('returns a generic error when the update fails', async () => {
+      updateMany.mockRejectedValue(new Error('db down'));
+
+      const result = await repository.cancelStaleInProgressSessions(cutoff);
+
+      expect(result._unsafeUnwrapErr().message).toBe(
+        'Failed to cancel stale interview sessions',
+      );
     });
   });
 

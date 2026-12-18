@@ -38,6 +38,7 @@ describe('AppController (e2e)', () => {
   const boss = {
     createQueue: jest.fn().mockResolvedValue(undefined),
     work: jest.fn().mockResolvedValue(undefined),
+    schedule: jest.fn().mockResolvedValue(undefined),
     send: jest.fn().mockResolvedValue('job-id'),
     stop: jest.fn().mockResolvedValue(undefined),
   };
