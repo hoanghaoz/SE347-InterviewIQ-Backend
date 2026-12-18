@@ -18,6 +18,7 @@ export enum PlaygroundProvider {
   DEFAULT = 'default',
   GEMINI = 'gemini',
   GROQ = 'groq',
+  DEEPSEEK = 'deepseek',
 }
 
 export class RunPlaygroundRequestDto {

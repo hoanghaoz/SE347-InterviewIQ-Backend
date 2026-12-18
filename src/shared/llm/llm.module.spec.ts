@@ -1,5 +1,6 @@
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { DeepSeekProvider } from './deepseek.provider';
 import { FallbackLlmProvider } from './fallback-llm.provider';
 import { GeminiProvider } from './gemini.provider';
 import { GroqProvider } from './groq.provider';
@@ -26,5 +27,6 @@ describe('LlmModule', () => {
     expect(provider).toBeInstanceOf(FallbackLlmProvider);
     expect(lookup.gemini).toBeInstanceOf(GeminiProvider);
     expect(lookup.groq).toBeInstanceOf(GroqProvider);
+    expect(lookup.deepseek).toBeInstanceOf(DeepSeekProvider);
   });
 });
