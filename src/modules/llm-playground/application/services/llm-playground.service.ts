@@ -58,6 +58,8 @@ export class LlmPlaygroundService implements ILlmPlaygroundService {
         return this.providers.gemini;
       case PlaygroundProvider.GROQ:
         return this.providers.groq;
+      case PlaygroundProvider.DEEPSEEK:
+        return this.providers.deepseek;
       default:
         return this.defaultProvider;
     }

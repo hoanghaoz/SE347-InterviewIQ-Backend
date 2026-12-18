@@ -113,18 +113,18 @@ CORS hiện chỉ cho phép `http://localhost:5173` và `http://localhost:3000`
 
 Danh sách đầy đủ ở [`.env.example`](.env.example).
 
-| Biến                                                                   | Khi nào cần                                              |
-| ---------------------------------------------------------------------- | -------------------------------------------------------- |
-| `DATABASE_URL`, `REDIS_URL`                                            | Bắt buộc                                                 |
-| `JWT_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`        | Bắt buộc                                                 |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`                                  | Bắt buộc                                                 |
-| `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_SECURE`                            | Khi dùng SMTP thật                                       |
-| `DIRECT_URL`                                                           | Khi migration cần kết nối trực tiếp tới database         |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Tải CV, ảnh đại diện, video                              |
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `LLM_PRIMARY_PROVIDER`               | Các tính năng AI (phân tích CV, sinh câu hỏi, chấm điểm) |
-| `ENABLE_LLM_PLAYGROUND`                                                | Bật công cụ thử prompt (tốn quota AI thật)               |
-| `SCORING_*`                                                            | Tinh chỉnh worker chấm điểm                              |
-| `OTEL_*`                                                               | Telemetry                                                |
+| Biến                                                                         | Khi nào cần                                              |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `DATABASE_URL`, `REDIS_URL`                                                  | Bắt buộc                                                 |
+| `JWT_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`              | Bắt buộc                                                 |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`                                        | Bắt buộc                                                 |
+| `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_SECURE`                                  | Khi dùng SMTP thật                                       |
+| `DIRECT_URL`                                                                 | Khi migration cần kết nối trực tiếp tới database         |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`       | Tải CV, ảnh đại diện, video                              |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `LLM_PRIMARY_PROVIDER` | Các tính năng AI (phân tích CV, sinh câu hỏi, chấm điểm) |
+| `ENABLE_LLM_PLAYGROUND`                                                      | Bật công cụ thử prompt (tốn quota AI thật)               |
+| `SCORING_*`                                                                  | Tinh chỉnh worker chấm điểm                              |
+| `OTEL_*`                                                                     | Telemetry                                                |
 
 `npm run doctor` kiểm tra file `.env`, Docker và các biến bắt buộc ở trên.
 

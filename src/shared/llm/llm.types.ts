@@ -1,4 +1,4 @@
-export type LlmProviderName = 'gemini' | 'groq';
+export type LlmProviderName = 'gemini' | 'groq' | 'deepseek';
 
 export interface LlmUsage {
   inputTokens?: number;

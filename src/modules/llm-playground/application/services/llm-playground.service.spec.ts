@@ -25,13 +25,15 @@ describe('LlmPlaygroundService', () => {
   const defaultProvider = makeFake();
   const gemini = makeFake();
   const groq = makeFake();
+  const deepseek = makeFake();
   const service = new LlmPlaygroundService(defaultProvider, {
     gemini: gemini as unknown as ILlmProvider,
     groq: groq as unknown as ILlmProvider,
+    deepseek: deepseek as unknown as ILlmProvider,
   } satisfies LlmProviderLookup);
 
   beforeEach(() => {
-    [defaultProvider, gemini, groq].forEach((fake) => {
+    [defaultProvider, gemini, groq, deepseek].forEach((fake) => {
       fake.generateText.mockReset();
       fake.generateJson.mockReset();
     });
@@ -76,6 +78,20 @@ describe('LlmPlaygroundService', () => {
     expect(groq.generateText).toHaveBeenCalledTimes(1);
     expect(defaultProvider.generateText).not.toHaveBeenCalled();
     expect(gemini.generateText).not.toHaveBeenCalled();
+  });
+
+  it('routes the DeepSeek choice to the DeepSeek provider', async () => {
+    deepseek.generateText.mockResolvedValue(
+      ok({ text: 'd', provider: 'deepseek', model: 'm', latencyMs: 1 }),
+    );
+
+    await service.runAsync(
+      buildRequest({ provider: PlaygroundProvider.DEEPSEEK }),
+    );
+
+    expect(deepseek.generateText).toHaveBeenCalledTimes(1);
+    expect(defaultProvider.generateText).not.toHaveBeenCalled();
+    expect(groq.generateText).not.toHaveBeenCalled();
   });
 
   it('runs JSON mode with the parsed schema and pretty-prints the data', async () => {

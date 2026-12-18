@@ -43,6 +43,7 @@ export const LLM_PLAYGROUND_HTML = `<!doctype html>
         <option value="default">Default (primary + fallback)</option>
         <option value="gemini">Gemini</option>
         <option value="groq">Groq</option>
+        <option value="deepseek">DeepSeek</option>
         <option value="both">Compare Gemini and Groq</option>
       </select>
     </div>
