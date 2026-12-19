@@ -1,0 +1,38 @@
+name: Keep Render awake
+
+# Render's free web service sleeps after 15 minutes without traffic, and the
+# first request after that takes about 40 seconds. Pinging the public root
+# route every 10 minutes keeps it warm. Remove this workflow once the demo is
+# over, so it does not burn free instance hours for nothing.
+#
+# GitHub cron is best-effort: runs can be delayed under load, so this lowers the
+# chance of a cold start but does not remove it. Run it by hand (Actions tab ->
+# Run workflow) shortly before a demo.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-render-awake
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Ping the backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET the public root route
+        env:
+          # Public, unauthenticated route that does not touch the database.
+          TARGET_URL: https://se347-interviewiq-backend.onrender.com/
+        run: |
+          curl --silent --show-error --fail \
+            --max-time 90 --retry 2 --retry-delay 5 --retry-all-errors \
+            --output /dev/null \
+            --write-out 'HTTP %{http_code} in %{time_total}s\n' \
+            "$TARGET_URL"
