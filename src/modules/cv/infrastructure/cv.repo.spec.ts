@@ -82,6 +82,31 @@ describe('CvRepository parse methods', () => {
       }
     });
 
+    it('returns technologies [] for projects of parsed data saved before the field existed', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+      findFirst.mockResolvedValue({
+        ...row,
+        parsedData: {
+          summary: null,
+          skills: { languages: [], frameworks: [], databases: [], tools: [] },
+          experiences: [],
+          education: [],
+          projects: [{ name: 'Old', description: null, role: null }],
+        },
+      });
+
+      const outcome = (
+        await repository.tryStartParse('user-1', 'cv-1', staleBefore)
+      )._unsafeUnwrap();
+
+      expect(outcome.status).toBe('started');
+      if (outcome.status === 'started') {
+        expect(outcome.cv.parsedData?.projects).toEqual([
+          { name: 'Old', description: null, role: null, technologies: [] },
+        ]);
+      }
+    });
+
     it('returns not_parsable when the CV exists but nothing was claimed', async () => {
       updateMany.mockResolvedValue({ count: 0 });
       findFirst.mockResolvedValue({

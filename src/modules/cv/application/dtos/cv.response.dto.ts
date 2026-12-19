@@ -54,7 +54,14 @@ export class CvResponseDto {
         },
       ],
       education: [],
-      projects: [],
+      projects: [
+        {
+          name: 'InterviewIQ',
+          description: 'AI mock interview platform',
+          role: 'Backend Developer',
+          technologies: ['NestJS', 'PostgreSQL'],
+        },
+      ],
     },
   })
   parsedData!: CvParsedData | null;

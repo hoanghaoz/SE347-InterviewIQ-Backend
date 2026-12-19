@@ -31,6 +31,7 @@ export type CvProject = {
   name: string;
   description: string | null;
   role: string | null;
+  technologies: string[];
 };
 
 export type CvParsedData = {

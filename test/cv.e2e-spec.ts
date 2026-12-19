@@ -75,6 +75,7 @@ const validLlmParsedData = {
       name: 'MockMate AI',
       description: 'Nền tảng luyện phỏng vấn AI',
       role: 'Backend Developer',
+      technologies: ['NestJS', 'PostgreSQL'],
     },
   ],
 };
@@ -657,6 +658,10 @@ describe('CvController (e2e)', () => {
         'TypeScript',
         'SQL',
       ]);
+      expect(body.data.parsedData.projects[0].technologies).toEqual([
+        'NestJS',
+        'PostgreSQL',
+      ]);
 
       await request(app.getHttpServer())
         .post(`/api/cvs/${cvPublicId}/parse`)
@@ -788,6 +793,20 @@ describe('CvController (e2e)', () => {
         parsedData: { summary: string };
       }>;
       expect(okBody.data.parsedData.summary).toBe('Edited backend summary.');
+
+      // A client that does not send projects[].technologies yet still gets []
+      const legacyRes = await request(app.getHttpServer())
+        .patch(`/api/cvs/${cvPublicId}/parsed-data`)
+        .set(authHeader())
+        .send({
+          ...validLlmParsedData,
+          projects: [{ name: 'MockMate AI', description: null, role: null }],
+        })
+        .expect(200);
+      const legacyBody = legacyRes.body as SuccessEnvelope<{
+        parsedData: { projects: { technologies: string[] }[] };
+      }>;
+      expect(legacyBody.data.parsedData.projects[0].technologies).toEqual([]);
     });
   });
 

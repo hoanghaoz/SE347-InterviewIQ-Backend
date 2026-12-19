@@ -110,6 +110,7 @@ async function main() {
             name: 'MockMate AI',
             description: 'AI-powered mock interview practice platform',
             role: 'Backend Engineer',
+            technologies: ['NestJS', 'PostgreSQL', 'Gemini API'],
           },
         ],
       } satisfies CvParsedData, // build fails if the seed drifts from the shared shape

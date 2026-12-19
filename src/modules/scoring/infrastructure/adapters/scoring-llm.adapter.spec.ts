@@ -57,6 +57,7 @@ describe('ScoringLlmAdapter', () => {
           name: 'MockMate',
           description: 'AI Interview Practice Platform',
           role: 'Frontend Developer',
+          technologies: ['React'],
         },
       ],
     },

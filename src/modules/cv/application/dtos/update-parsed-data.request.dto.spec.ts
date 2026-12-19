@@ -23,7 +23,14 @@ const valid = () => ({
     },
   ],
   education: [{ institution: 'UIT', degree: null, graduationYear: 2026 }],
-  projects: [{ name: 'InterviewIQ', description: null, role: 'Backend' }],
+  projects: [
+    {
+      name: 'InterviewIQ',
+      description: null,
+      role: 'Backend',
+      technologies: ['NestJS'],
+    },
+  ],
 });
 
 const check = (body: unknown): Promise<ValidationError[]> =>
@@ -94,6 +101,31 @@ describe('UpdateParsedDataRequestDto', () => {
     const fields = await fieldsOf(body);
 
     expect(fields).toContain('skills.tools');
+  });
+
+  it('accepts a project without technologies, from clients built before the field', async () => {
+    const body = {
+      ...valid(),
+      projects: [{ name: 'InterviewIQ', description: null, role: null }],
+    };
+
+    expect(await check(body)).toHaveLength(0);
+  });
+
+  it('rejects project technologies that are not a list of short strings', async () => {
+    const body = valid();
+    (body.projects[0].technologies as unknown[]).push(42);
+    const tooMany = valid();
+    tooMany.projects[0].technologies = Array.from(
+      { length: 21 },
+      (_, index) => `t${index}`,
+    );
+    const notList: Record<string, unknown> = valid();
+    notList.projects = [{ name: 'P', technologies: 'React' }];
+
+    expect(await fieldsOf(body)).toContain('projects[0].technologies');
+    expect(await fieldsOf(tooMany)).toContain('projects[0].technologies');
+    expect(await fieldsOf(notList)).toContain('projects[0].technologies');
   });
 
   it('rejects more items than the limit', async () => {

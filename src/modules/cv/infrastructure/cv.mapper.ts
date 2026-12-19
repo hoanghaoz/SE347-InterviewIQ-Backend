@@ -2,7 +2,7 @@ import type { Cv as CvRow } from '../../../../generated/prisma/client';
 import { ParseStatus as PrismaParseStatus } from '../../../../generated/prisma/enums';
 import { Cv } from '../domain/entities/cv.entity';
 import { ParseStatus } from '../domain/enums/cv.enum';
-import { CvParsedData } from '../domain/types/cv-parsed-data.type';
+import { readStoredParsedData } from '../domain/parsing/parsed-data.normalizer';
 
 // Record<...> forces a mapping for every enum value: a new status fails the build here.
 const parseStatusToPrisma: Record<ParseStatus, PrismaParseStatus> = {
@@ -34,9 +34,9 @@ export function mapCvToDomain(row: CvRow): Cv {
     cloudinaryPublicId: row.cloudinaryPublicId,
     fileSize: row.fileSize,
     rawText: row.rawText,
-    // JSONB comes back untyped. Safe to cast: only the parser writes this column,
-    // and it validates the shape before saving (Sprint 3).
-    parsedData: row.parsedData as CvParsedData | null,
+    // JSONB comes back untyped. The parser and PATCH validate the shape before
+    // saving; readStoredParsedData fills fields added since (projects[].technologies).
+    parsedData: readStoredParsedData(row.parsedData),
     parseStatus: parseStatusToDomain[row.parseStatus],
     parserVersion: row.parserVersion,
     isActive: row.isActive,

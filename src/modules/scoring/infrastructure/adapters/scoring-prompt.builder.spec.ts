@@ -39,6 +39,7 @@ describe('ScoringPromptBuilder', () => {
         name: 'MockMate',
         description: 'AI Interview Platform',
         role: 'Backend Developer',
+        technologies: ['NestJS'],
       },
     ],
   };
@@ -184,6 +185,7 @@ describe('ScoringPromptBuilder', () => {
         name: `Project_${idx + 1}`,
         description: 'High scale system '.repeat(20),
         role: 'Lead',
+        technologies: ['Go'],
       })),
     };
 
