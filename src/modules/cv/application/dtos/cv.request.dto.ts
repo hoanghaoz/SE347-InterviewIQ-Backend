@@ -125,6 +125,14 @@ class ParsedProjectDto {
   @IsString()
   @MaxLength(LIMITS.roleLength)
   role?: string | null;
+
+  // Optional so clients built before this field keep working; missing becomes [].
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIMITS.technologyCount)
+  @IsString({ each: true })
+  @MaxLength(LIMITS.skillLength, { each: true })
+  technologies?: string[];
 }
 
 // Same shape as CvParsedData. PATCH replaces the whole object.

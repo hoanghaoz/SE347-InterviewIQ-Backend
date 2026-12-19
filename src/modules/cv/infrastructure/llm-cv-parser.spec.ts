@@ -51,7 +51,54 @@ describe('LlmCvParser', () => {
     expect(output.parsedData.skills.languages).toEqual(['TypeScript']);
     expect(output.parsedData.experiences[0].startDate).toBeNull();
     expect(output.parsedData.education).toEqual([]);
-    expect(output.parserVersion).toBe('cv-v1/gemini-test');
+    expect(output.parserVersion).toBe('cv-v2/gemini-test');
+  });
+
+  it('asks for the technologies of each project as their own list', () => {
+    const projects = CV_PARSED_DATA_SCHEMA.properties as Record<
+      string,
+      { items: { properties: Record<string, unknown> } }
+    >;
+
+    expect(projects.projects.items.properties.technologies).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+    });
+    expect(CV_PARSER_SYSTEM_PROMPT).toContain(
+      'never put the technologies in description',
+    );
+  });
+
+  it('returns the technologies of a project and [] when the model left them out', async () => {
+    generateJson.mockResolvedValue(
+      answer({
+        projects: [
+          {
+            name: 'InterviewIQ',
+            description: 'AI mock interview platform.',
+            technologies: ['React', 'TypeScript'],
+          },
+          { name: 'Portfolio' },
+        ],
+      }),
+    );
+
+    const output = (await parser.parseAsync('cv text'))._unsafeUnwrap();
+
+    expect(output.parsedData.projects).toEqual([
+      {
+        name: 'InterviewIQ',
+        description: 'AI mock interview platform.',
+        role: null,
+        technologies: ['React', 'TypeScript'],
+      },
+      {
+        name: 'Portfolio',
+        description: null,
+        role: null,
+        technologies: [],
+      },
+    ]);
   });
 
   it('keeps the parser version within the 50 characters of the column', async () => {

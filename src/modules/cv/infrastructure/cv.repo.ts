@@ -11,6 +11,7 @@ import {
   StartParseOutcome,
 } from '../domain/repositories/cv-management.repo.interface';
 import { Cv } from '../domain/entities/cv.entity';
+import { readStoredParsedData } from '../domain/parsing/parsed-data.normalizer';
 import { CvParsedData } from '../domain/types/cv-parsed-data.type';
 import { PrismaService } from '../../../shared/infrastructure/database/prisma.service';
 import { Prisma } from '../../../../generated/prisma/client';
@@ -62,8 +63,8 @@ export class CvRepository implements ICvRepository, ICvManagementRepository {
           fileUrl: authorize.fileUrl,
           fileSize: authorize.fileSize,
           rawText: authorize.rawText,
-          // Same cast as cv.mapper.ts: the parser validates the shape before saving.
-          parsedData: authorize.parsedData as CvParsedData | null,
+          // Same as cv.mapper.ts: fills fields added since the CV was parsed.
+          parsedData: readStoredParsedData(authorize.parsedData),
           parserVersion: authorize.parserVersion,
         },
       });

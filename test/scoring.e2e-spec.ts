@@ -755,6 +755,7 @@ describe('ScoringWorkerService -> ScoringLlmAdapter -> ScoringService -> Scoring
             name: 'InterviewIQ',
             description: 'Nền tảng luyện phỏng vấn AI',
             role: 'Backend Developer',
+            technologies: ['NestJS'],
           },
         ],
       },

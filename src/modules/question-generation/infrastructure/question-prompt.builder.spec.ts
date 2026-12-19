@@ -27,7 +27,14 @@ const parsedData: CvParsedData = {
     },
   ],
   education: [{ institution: 'UIT', degree: 'BSc', graduationYear: 2026 }],
-  projects: [{ name: 'InterviewIQ', description: null, role: 'Developer' }],
+  projects: [
+    {
+      name: 'InterviewIQ',
+      description: null,
+      role: 'Developer',
+      technologies: ['NestJS'],
+    },
+  ],
 };
 
 describe('buildQuestionPrompt', () => {

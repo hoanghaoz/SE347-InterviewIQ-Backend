@@ -10,7 +10,7 @@ import {
   normalizeParsedData,
 } from '../domain/parsing/parsed-data.normalizer';
 
-export const CV_PARSER_VERSION = 'cv-v1';
+export const CV_PARSER_VERSION = 'cv-v2';
 const MAX_PARSER_VERSION_LENGTH = 50;
 const MAX_OUTPUT_TOKENS = 8192;
 
@@ -68,6 +68,7 @@ export const CV_PARSED_DATA_SCHEMA: Record<string, unknown> = {
           name: { type: 'string' },
           description: stringOrNull,
           role: stringOrNull,
+          technologies: stringList,
         },
       },
     },
@@ -84,6 +85,7 @@ Rules:
 - summary: 2 to 3 sentences in Vietnamese describing the candidate, built only from the CV.
 - Keep company, position, institution, degree and project names in the language of the CV.
 - experiences: newest first. technologies: the technologies named for that job.
+- projects: technologies lists the technologies named for that project. description says what the project does and what the candidate did; never put the technologies in description (no trailing "Technologies: ..." or "Công nghệ: ..." sentence).
 - graduationYear is a 4-digit number, or null when unknown.
 Answer with the JSON object only.`;
 

@@ -160,6 +160,11 @@ function buildProject(raw: PlainObject): CvProject | null {
       PARSED_DATA_LIMITS.descriptionLength,
     ),
     role: cleanText(raw.role, PARSED_DATA_LIMITS.roleLength),
+    technologies: cleanList(
+      raw.technologies,
+      PARSED_DATA_LIMITS.technologyCount,
+      PARSED_DATA_LIMITS.skillLength,
+    ),
   };
 }
 
@@ -202,6 +207,28 @@ export function normalizeParsedData(
       buildProject,
     ),
   });
+}
+
+// Rehydrates `cvs.parsed_data` (JSONB) read from the database.
+// Data saved before projects had `technologies` lacks that field: fill it with []
+// so callers always get the current shape. No re-parse needed.
+export function readStoredParsedData(value: unknown): CvParsedData | null {
+  if (!isPlainObject(value)) {
+    return null;
+  }
+  const data = value as CvParsedData;
+  if (!Array.isArray(data.projects)) {
+    return data;
+  }
+  return {
+    ...data,
+    projects: data.projects.map((project) => ({
+      ...project,
+      technologies: Array.isArray(project.technologies)
+        ? project.technologies
+        : [],
+    })),
+  };
 }
 
 export function isParsedDataEmpty(data: CvParsedData): boolean {

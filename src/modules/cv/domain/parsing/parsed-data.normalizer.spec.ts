@@ -2,6 +2,7 @@ import {
   isParsedDataEmpty,
   normalizeParsedData,
   PARSED_DATA_LIMITS,
+  readStoredParsedData,
 } from './parsed-data.normalizer';
 
 const valid = {
@@ -23,7 +24,14 @@ const valid = {
     },
   ],
   education: [{ institution: 'UIT', degree: 'Kỹ sư', graduationYear: 2026 }],
-  projects: [{ name: 'InterviewIQ', description: null, role: 'Backend' }],
+  projects: [
+    {
+      name: 'InterviewIQ',
+      description: null,
+      role: 'Backend',
+      technologies: ['NestJS', 'React'],
+    },
+  ],
 };
 
 describe('normalizeParsedData', () => {
@@ -147,6 +155,41 @@ describe('normalizeParsedData', () => {
     expect(result.projects).toHaveLength(PARSED_DATA_LIMITS.projectCount);
   });
 
+  it('cleans the technologies of a project and turns missing ones into []', () => {
+    const [withList, withoutList, wrongType] = normalizeParsedData({
+      projects: [
+        {
+          name: 'A',
+          technologies: [' React ', 'react', 7, '', 'x'.repeat(80)],
+        },
+        { name: 'B' },
+        { name: 'C', technologies: 'React, TypeScript' },
+      ],
+    })._unsafeUnwrap().projects;
+
+    expect(withList.technologies).toEqual([
+      'React',
+      'x'.repeat(PARSED_DATA_LIMITS.skillLength),
+    ]);
+    expect(withoutList.technologies).toEqual([]);
+    expect(wrongType.technologies).toEqual([]);
+  });
+
+  it('keeps at most technologyCount technologies per project', () => {
+    const [project] = normalizeParsedData({
+      projects: [
+        {
+          name: 'A',
+          technologies: Array.from({ length: 30 }, (_, index) => `t-${index}`),
+        },
+      ],
+    })._unsafeUnwrap().projects;
+
+    expect(project.technologies).toHaveLength(
+      PARSED_DATA_LIMITS.technologyCount,
+    );
+  });
+
   it('removes NUL characters from every string', () => {
     const result = normalizeParsedData({
       summary: 'a\u0000b',
@@ -156,6 +199,42 @@ describe('normalizeParsedData', () => {
     expect(result.summary).toBe('ab');
     expect(result.skills.tools).toEqual(['Git']);
   });
+});
+
+describe('readStoredParsedData', () => {
+  it('fills technologies with [] for projects saved before the field existed', () => {
+    const stored = {
+      ...valid,
+      projects: [
+        { name: 'Old', description: 'Công nghệ: React.', role: null },
+        { name: 'New', description: null, role: null, technologies: ['Go'] },
+      ],
+    };
+
+    const result = readStoredParsedData(stored);
+
+    expect(result?.projects).toEqual([
+      {
+        name: 'Old',
+        description: 'Công nghệ: React.',
+        role: null,
+        technologies: [],
+      },
+      { name: 'New', description: null, role: null, technologies: ['Go'] },
+    ]);
+    expect(result?.experiences).toEqual(valid.experiences);
+  });
+
+  it('returns current data unchanged', () => {
+    expect(readStoredParsedData(valid)).toEqual(valid);
+  });
+
+  it.each([null, undefined, 'text', ['a']])(
+    'returns null for a stored value %p that is not an object',
+    (value) => {
+      expect(readStoredParsedData(value)).toBeNull();
+    },
+  );
 });
 
 describe('isParsedDataEmpty', () => {
@@ -173,7 +252,9 @@ describe('isParsedDataEmpty', () => {
     expect(
       isParsedDataEmpty({
         ...empty,
-        projects: [{ name: 'P', description: null, role: null }],
+        projects: [
+          { name: 'P', description: null, role: null, technologies: [] },
+        ],
       }),
     ).toBe(false);
   });
