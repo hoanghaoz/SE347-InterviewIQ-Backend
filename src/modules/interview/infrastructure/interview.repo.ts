@@ -13,6 +13,7 @@ import { PrismaService } from '../../../shared/infrastructure/database/prisma.se
 import { mapStatusToDomain, mapStatusToPrisma } from './interview-mapper';
 import {
   InterviewStartConflictError,
+  InterviewStartWithoutQuestionsError,
   InterviewSubmissionConflictError,
 } from '../domain/errors/interview-domain.error';
 import {
@@ -69,14 +70,17 @@ export class InterviewRepository implements IInterviewRepository {
     sessionId: number,
     startedAt: Date,
   ): Promise<Result<undefined, Error>> {
+    const createdSession = {
+      id: sessionId,
+      userId: userId,
+      status: SessionStatus.CREATED,
+      deletedAt: null,
+    };
     try {
+      // The question check is part of the same UPDATE, so a session cannot start empty
+      // even if its question set is being replaced at the same moment.
       await this.prismaService.interviewSession.update({
-        where: {
-          id: sessionId,
-          userId: userId,
-          status: SessionStatus.CREATED,
-          deletedAt: null,
-        },
+        where: { ...createdSession, questions: { some: {} } },
         data: {
           status: SessionStatus.IN_PROGRESS,
           startedAt: startedAt,
@@ -88,9 +92,29 @@ export class InterviewRepository implements IInterviewRepository {
         error instanceof PrismaClientKnownRequestError &&
         error.code === 'P2025'
       ) {
-        return err(new InterviewStartConflictError());
+        return err(await this.explainStartMissAsync(createdSession));
       }
       return err(new Error('Failed to start the interview session'));
+    }
+  }
+
+  // No row matched: if the session is still CREATED, only the question check failed.
+  private async explainStartMissAsync(where: {
+    id: number;
+    userId: number;
+    status: SessionStatus;
+    deletedAt: null;
+  }): Promise<Error> {
+    try {
+      const stillCreated = await this.prismaService.interviewSession.findFirst({
+        where,
+        select: { id: true },
+      });
+      return stillCreated
+        ? new InterviewStartWithoutQuestionsError()
+        : new InterviewStartConflictError();
+    } catch {
+      return new InterviewStartConflictError();
     }
   }
 

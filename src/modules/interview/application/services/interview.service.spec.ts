@@ -13,6 +13,7 @@ import { CommonSessionStatus } from '../../domain/enums/interview-enum';
 import { PageResult } from '../../../../shared/common/pagination';
 import {
   InterviewStartConflictError,
+  InterviewStartWithoutQuestionsError,
   InterviewSubmissionConflictError,
 } from '../../domain/errors/interview-domain.error';
 
@@ -314,6 +315,18 @@ describe('InterviewService', () => {
       if (result.isOk()) throw new Error('Expected start conflict');
       expect(result.error.code).toBe(ErrorCode.Conflict);
       expect(startInterviewSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses with conflict when the CREATED session has no questions yet', async () => {
+      startInterviewSession.mockResolvedValue(
+        err(new InterviewStartWithoutQuestionsError()),
+      );
+      const result = await start();
+      if (result.isOk()) throw new Error('Expected missing questions');
+      expect(result.error.code).toBe(ErrorCode.Conflict);
+      expect(result.error.message).toBe(
+        'Interview session has no questions yet',
+      );
     });
 
     it('sanitizes update failures', async () => {
