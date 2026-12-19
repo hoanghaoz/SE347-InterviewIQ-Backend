@@ -44,6 +44,13 @@ export class LlmUsageSummaryDto {
   daily!: LlmUsageDailyDto[];
 }
 
+export class LlmUsageUserDto {
+  /** publicId */
+  id!: string;
+  email!: string;
+  fullName!: string;
+}
+
 export class LlmUsageLogDto {
   id!: number;
   createdAt!: string;
@@ -54,6 +61,8 @@ export class LlmUsageLogDto {
   outputTokens!: number | null;
   latencyMs!: number;
   success!: boolean;
+  /** null when the call had no known user (or the account was deleted). */
+  user!: LlmUsageUserDto | null;
   /** null when the call failed or the model has no known price. */
   estimatedCostUsd!: number | null;
 }

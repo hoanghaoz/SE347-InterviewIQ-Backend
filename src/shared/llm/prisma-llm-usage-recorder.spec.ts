@@ -9,7 +9,11 @@ jest.mock('../infrastructure/database/prisma.service', () => ({
 
 describe('PrismaLlmUsageRecorder', () => {
   const create = jest.fn();
-  const prisma = { llmUsageLog: { create } } as unknown as PrismaService;
+  const findUnique = jest.fn();
+  const prisma = {
+    llmUsageLog: { create },
+    user: { findUnique },
+  } as unknown as PrismaService;
   const recorder = new PrismaLlmUsageRecorder(prisma);
   const entry: LlmUsageEntry = {
     provider: 'gemini',
@@ -19,6 +23,7 @@ describe('PrismaLlmUsageRecorder', () => {
     outputTokens: 2,
     latencyMs: 3,
     success: true,
+    userPublicId: null,
   };
 
   beforeEach(() => jest.clearAllMocks());
@@ -26,7 +31,45 @@ describe('PrismaLlmUsageRecorder', () => {
   it('writes one row with the entry fields', async () => {
     create.mockResolvedValue({});
     await recorder.record(entry);
-    expect(create).toHaveBeenCalledWith({ data: { ...entry } });
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        provider: 'gemini',
+        model: 'm',
+        purpose: 'cv_parse',
+        inputTokens: 1,
+        outputTokens: 2,
+        latencyMs: 3,
+        success: true,
+        userId: null,
+      },
+    });
+  });
+
+  it('stores the internal user id looked up from the publicId', async () => {
+    findUnique.mockResolvedValue({ id: 7 });
+    create.mockResolvedValue({});
+
+    await recorder.record({ ...entry, userPublicId: 'pub-1' });
+
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { publicId: 'pub-1' },
+      select: { id: true },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 7 }) as unknown,
+    });
+  });
+
+  it('still writes the row with userId null when the user is unknown', async () => {
+    findUnique.mockResolvedValue(null);
+    create.mockResolvedValue({});
+
+    await recorder.record({ ...entry, userPublicId: 'gone' });
+
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: null }) as unknown,
+    });
   });
 
   it('swallows and logs a write error', async () => {

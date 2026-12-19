@@ -20,6 +20,7 @@ import {
   withSpan,
 } from '../../../../shared/telemetry/telemetry';
 import type { Job, JobResult, JobWithMetadata, PgBoss } from 'pg-boss';
+import { runWithLlmCaller } from '../../../../shared/llm/llm-caller-context';
 import { AppError, ErrorCode } from '../../../../shared/common/errorCode';
 import { ScoringJobData } from '../../application/dtos/scoring.request.dto';
 import { IScoringEventBus } from '../../application/interfaces/scoring-event.interface';
@@ -217,21 +218,23 @@ export class ScoringWorkerService implements OnModuleInit {
       );
       const llmProvider = this.llmProvider;
       const evalResult = await withResultSpan('scoring.llm.evaluate', {}, () =>
-        llmProvider.evaluateSession({
-          sessionPublicId: session.publicId,
-          title: session.title,
-          jobDescription: session.jobDescription,
-          cvParsedData: session.cvParsedData,
-          questions: session.questions.map((q) => ({
-            content: q.content,
-            orderIndex: q.orderIndex,
-            domain: q.domain,
-            difficulty: q.difficulty,
-            transcript: q.answer?.transcript ?? null,
-            emotionSummary: q.answer?.emotionSummary ?? null,
-            durationSeconds: q.answer?.durationSeconds ?? null,
-          })),
-        }),
+        runWithLlmCaller(userId, () =>
+          llmProvider.evaluateSession({
+            sessionPublicId: session.publicId,
+            title: session.title,
+            jobDescription: session.jobDescription,
+            cvParsedData: session.cvParsedData,
+            questions: session.questions.map((q) => ({
+              content: q.content,
+              orderIndex: q.orderIndex,
+              domain: q.domain,
+              difficulty: q.difficulty,
+              transcript: q.answer?.transcript ?? null,
+              emotionSummary: q.answer?.emotionSummary ?? null,
+              durationSeconds: q.answer?.durationSeconds ?? null,
+            })),
+          }),
+        ),
       );
 
       if (evalResult.isErr()) {

@@ -72,7 +72,11 @@ export class LlmUsageService extends ILlmUsageService {
       startOfUtcDay(now).getTime() - (query.days - 1) * DAY_MS,
     );
 
-    const rowsResult = await this.repo.groupUsage(from, now);
+    const rowsResult = await this.repo.groupUsage(
+      from,
+      now,
+      query.userPublicId ? { userPublicId: query.userPublicId } : {},
+    );
     if (rowsResult.isErr()) {
       return err(this.internalError('summary', rowsResult.error));
     }
@@ -141,6 +145,7 @@ export class LlmUsageService extends ILlmUsageService {
     const filter: LlmUsageLogFilter = {
       ...(query.purpose ? { purpose: query.purpose } : {}),
       ...(query.success === undefined ? {} : { success: query.success }),
+      ...(query.userPublicId ? { userPublicId: query.userPublicId } : {}),
     };
 
     const pageResult = await this.repo.listLogs(
@@ -162,6 +167,13 @@ export class LlmUsageService extends ILlmUsageService {
       outputTokens: row.outputTokens,
       latencyMs: row.latencyMs,
       success: row.success,
+      user: row.user
+        ? {
+            id: row.user.publicId,
+            email: row.user.email,
+            fullName: row.user.fullName,
+          }
+        : null,
       estimatedCostUsd: row.success
         ? estimateCostUsd(row.model, row.inputTokens, row.outputTokens)
         : null,

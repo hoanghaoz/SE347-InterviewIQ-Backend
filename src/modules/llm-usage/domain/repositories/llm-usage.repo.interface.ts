@@ -18,6 +18,13 @@ export type LlmUsageGroupRow = {
   readonly outputTokens: number;
 };
 
+/** Who made a call; null for calls without a known user. */
+export type LlmUsageUserRef = {
+  readonly publicId: string;
+  readonly email: string;
+  readonly fullName: string;
+};
+
 export type LlmUsageLogRow = {
   readonly id: number;
   readonly createdAt: Date;
@@ -28,11 +35,19 @@ export type LlmUsageLogRow = {
   readonly outputTokens: number | null;
   readonly latencyMs: number;
   readonly success: boolean;
+  readonly user: LlmUsageUserRef | null;
 };
 
 export type LlmUsageLogFilter = {
   readonly purpose?: string;
   readonly success?: boolean;
+  /** Only calls made for this user. */
+  readonly userPublicId?: string;
+};
+
+export type LlmUsageGroupFilter = {
+  /** Only calls made for this user. */
+  readonly userPublicId?: string;
 };
 
 export type LlmUsageLogPage = {
@@ -45,6 +60,7 @@ export abstract class ILlmUsageRepository {
   abstract groupUsage(
     from: Date,
     to: Date,
+    filter: LlmUsageGroupFilter,
   ): Promise<Result<LlmUsageGroupRow[], Error>>;
 
   /** Newest first. */

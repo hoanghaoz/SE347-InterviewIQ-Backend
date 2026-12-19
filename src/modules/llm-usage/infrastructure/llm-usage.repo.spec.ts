@@ -36,7 +36,7 @@ describe('LlmUsageRepository', () => {
     ]);
 
     const rows = (
-      await repo.groupUsage(new Date(0), new Date(1000))
+      await repo.groupUsage(new Date(0), new Date(1000), {})
     )._unsafeUnwrap();
 
     expect(rows).toEqual([
@@ -55,8 +55,19 @@ describe('LlmUsageRepository', () => {
 
   it('returns an error Result instead of throwing', async () => {
     queryRaw.mockRejectedValue(new Error('boom'));
-    const result = await repo.groupUsage(new Date(0), new Date(1000));
+    const result = await repo.groupUsage(new Date(0), new Date(1000), {});
     expect(result._unsafeUnwrapErr().message).toBe('boom');
+  });
+
+  it('adds a parameterized user condition when filtering by user', async () => {
+    queryRaw.mockResolvedValue([]);
+    const userPublicId = '00000000-0000-4000-8000-000000000001';
+
+    await repo.groupUsage(new Date(0), new Date(1000), { userPublicId });
+
+    const call = queryRaw.mock.calls[0] as unknown[];
+    expect(call).toContain(userPublicId);
+    expect((call[0] as string[]).join('?')).toContain('user_id');
   });
 
   it('lists newest first with filters and paging', async () => {
@@ -70,10 +81,27 @@ describe('LlmUsageRepository', () => {
 
     expect(findMany).toHaveBeenCalledWith({
       where: { purpose: 'scoring', success: false },
+      include: {
+        user: { select: { publicId: true, email: true, fullName: true } },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: 20,
       take: 10,
     });
+  });
+
+  it('filters the logs by user publicId', async () => {
+    findMany.mockResolvedValue([]);
+    count.mockResolvedValue(0);
+
+    await repo.listLogs(
+      { pageNumber: 1, pageSize: 10 },
+      { userPublicId: 'u-1' },
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { user: { publicId: 'u-1' } } }),
+    );
   });
 
   it('returns an error Result when listing fails', async () => {
