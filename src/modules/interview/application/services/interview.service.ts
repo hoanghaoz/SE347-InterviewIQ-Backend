@@ -18,6 +18,7 @@ import { ICvRepository } from '../../../cv/domain/repositories/cv.repo.interface
 import { Interview } from '../../domain/entities/interview.entity';
 import {
   InterviewStartConflictError,
+  InterviewStartWithoutQuestionsError,
   InterviewSubmissionConflictError,
 } from '../../domain/errors/interview-domain.error';
 import { IScoringService } from '../../../scoring/application/interfaces/scoring.service.interface';
@@ -118,7 +119,10 @@ export class InterviewService implements IInterviewService {
       startedAt,
     );
     if (result.isErr()) {
-      if (result.error instanceof InterviewStartConflictError) {
+      if (
+        result.error instanceof InterviewStartConflictError ||
+        result.error instanceof InterviewStartWithoutQuestionsError
+      ) {
         return err(new AppError(ErrorCode.Conflict, result.error.message));
       }
       return err(

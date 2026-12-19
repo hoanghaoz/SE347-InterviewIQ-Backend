@@ -120,6 +120,9 @@ export class InterviewController {
   @Auth([CommonUserRole.ADMIN, CommonUserRole.USER])
   @ApiOperation({
     summary: 'Start an owned interview session in CREATED status',
+    description:
+      'Returns 409 when the session is not CREATED or has no questions yet; ' +
+      'generate questions before starting.',
   })
   @ApiOkResponse({
     description: 'Interview session started successfully',

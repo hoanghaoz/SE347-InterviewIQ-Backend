@@ -24,6 +24,14 @@ export class InterviewStartConflictError extends Error {
   }
 }
 
+// The session is still CREATED but has no questions: starting it would leave a room
+// that can neither generate questions (only CREATED can) nor be answered.
+export class InterviewStartWithoutQuestionsError extends Error {
+  constructor() {
+    super('Interview session has no questions yet');
+  }
+}
+
 export class InterviewDeleteConflictError extends Error {
   constructor() {
     super('Interview session cannot be deleted in its current state');

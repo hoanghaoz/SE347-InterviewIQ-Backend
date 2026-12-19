@@ -2,6 +2,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
 import type { CvSnapshot } from '../../cv/domain/repositories/cv.repo.interface';
 import {
   InterviewStartConflictError,
+  InterviewStartWithoutQuestionsError,
   InterviewSubmissionConflictError,
 } from '../domain/errors/interview-domain.error';
 import { Interview } from '../domain/entities/interview.entity';
@@ -17,6 +18,7 @@ describe('InterviewRepository', () => {
   const create = jest.fn();
   const update = jest.fn();
   const findUnique = jest.fn();
+  const findFirst = jest.fn();
   const findMany = jest.fn();
   const count = jest.fn();
   const updateMany = jest.fn();
@@ -26,6 +28,7 @@ describe('InterviewRepository', () => {
       update,
       updateMany,
       findUnique,
+      findFirst,
       findMany,
       count,
     },
@@ -36,6 +39,7 @@ describe('InterviewRepository', () => {
     create.mockReset();
     update.mockReset();
     findUnique.mockReset();
+    findFirst.mockReset();
     findMany.mockReset();
     count.mockReset();
     updateMany.mockReset();
@@ -246,27 +250,53 @@ describe('InterviewRepository', () => {
 
   describe('startInterviewSession', () => {
     const startedAt = new Date('2026-10-13T08:00:00.000Z');
-    it('updates only the owned CREATED session and saves the supplied time', async () => {
+    const notFound = () =>
+      new PrismaClientKnownRequestError('database secret', {
+        code: 'P2025',
+        clientVersion: '7.8.0',
+      });
+    it('updates only the owned CREATED session that has questions and saves the supplied time', async () => {
       update.mockResolvedValue({});
       const result = await repository.startInterviewSession(1, 3, startedAt);
       if (result.isErr()) throw result.error;
       expect(result.value).toBeUndefined();
       expect(update).toHaveBeenCalledWith({
-        where: { id: 3, userId: 1, status: 'CREATED', deletedAt: null },
+        where: {
+          id: 3,
+          userId: 1,
+          status: 'CREATED',
+          deletedAt: null,
+          questions: { some: {} },
+        },
         data: { status: 'IN_PROGRESS', startedAt },
       });
     });
     it('maps a lost race P2025 to conflict without retrying or overwriting the first timestamp', async () => {
-      update.mockRejectedValue(
-        new PrismaClientKnownRequestError('database secret', {
-          code: 'P2025',
-          clientVersion: '7.8.0',
-        }),
-      );
+      update.mockRejectedValue(notFound());
+      findFirst.mockResolvedValue(null);
       const result = await repository.startInterviewSession(1, 3, startedAt);
       if (result.isOk()) throw new Error('Expected conflict');
       expect(result.error).toBeInstanceOf(InterviewStartConflictError);
       expect(update).toHaveBeenCalledTimes(1);
+    });
+    it('reports a CREATED session without questions instead of a state conflict', async () => {
+      update.mockRejectedValue(notFound());
+      findFirst.mockResolvedValue({ id: 3 });
+      const result = await repository.startInterviewSession(1, 3, startedAt);
+      if (result.isOk()) throw new Error('Expected missing questions');
+      expect(result.error).toBeInstanceOf(InterviewStartWithoutQuestionsError);
+      expect(findFirst).toHaveBeenCalledWith({
+        where: { id: 3, userId: 1, status: 'CREATED', deletedAt: null },
+        select: { id: true },
+      });
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+    it('falls back to conflict when the follow-up check fails', async () => {
+      update.mockRejectedValue(notFound());
+      findFirst.mockRejectedValue(new Error('database secret'));
+      const result = await repository.startInterviewSession(1, 3, startedAt);
+      if (result.isOk()) throw new Error('Expected conflict');
+      expect(result.error).toBeInstanceOf(InterviewStartConflictError);
     });
     it.each([
       new Error('database secret'),
