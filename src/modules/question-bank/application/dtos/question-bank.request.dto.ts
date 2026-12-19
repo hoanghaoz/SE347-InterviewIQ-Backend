@@ -28,6 +28,7 @@ import {
   MAX_BANK_PAGE_SIZE,
   MAX_BANK_SEARCH_LENGTH,
 } from '../../domain/constants/question-bank.constants';
+import { QuestionBankSource } from '../../domain/enums/question-bank-source.enum';
 
 export class QuestionBankQueryDto {
   @ApiPropertyOptional({
@@ -129,4 +130,17 @@ export class UseBankQuestionsRequestDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   itemPublicIds!: string[];
+
+  @ApiPropertyOptional({
+    enum: QuestionBankSource,
+    enumName: 'QuestionBankSource',
+    default: QuestionBankSource.PERSONAL,
+    description:
+      "PERSONAL = items of the caller's own bank, SYSTEM = items of the shared bank",
+  })
+  @IsOptional()
+  @IsEnum(QuestionBankSource, {
+    message: 'source must be PERSONAL or SYSTEM',
+  })
+  source?: QuestionBankSource;
 }

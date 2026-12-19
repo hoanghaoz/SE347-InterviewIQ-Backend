@@ -12,8 +12,10 @@ import {
   QuestionBankFullError,
   QuestionBankUnavailableError,
 } from '../../domain/errors/question-bank.error';
+import { QuestionBankSource } from '../../domain/enums/question-bank-source.enum';
 import { hashQuestionContent } from '../../domain/question-content';
 import { IQuestionBankRepository } from '../../domain/repositories/question-bank.repo.interface';
+import type { ISystemQuestionBankRepository } from '../../domain/repositories/system-question-bank.repo.interface';
 import {
   QuestionBankQueryDto,
   SaveQuestionBankRequestDto,
@@ -50,6 +52,11 @@ describe('QuestionBankService', () => {
     ReturnType<IQuestionBankRepository['deleteItem']>,
     Parameters<IQuestionBankRepository['deleteItem']>
   >();
+  // Shared bank curated by admins; only read when source = SYSTEM.
+  const getSystemItemsByPublicIds = jest.fn<
+    ReturnType<ISystemQuestionBankRepository['getItemsByPublicIds']>,
+    Parameters<ISystemQuestionBankRepository['getItemsByPublicIds']>
+  >();
   const service = new QuestionBankService(
     {
       listItems,
@@ -63,6 +70,13 @@ describe('QuestionBankService', () => {
       replaceQuestions,
       replaceQuestion: jest.fn(),
       getSessionQuestions: jest.fn(),
+    },
+    {
+      listItems: jest.fn(),
+      getItemsByPublicIds: getSystemItemsByPublicIds,
+      createItem: jest.fn(),
+      updateItem: jest.fn(),
+      deleteItem: jest.fn(),
     },
   );
   const userId = '00000000-0000-4000-8000-000000000001';
@@ -346,11 +360,14 @@ describe('QuestionBankService', () => {
         difficulty: QuestionDifficulty.EASY,
       },
     ];
-    const useItems = (ids = itemIds) =>
+    const useItems = (ids = itemIds, source?: QuestionBankSource) =>
       service.useInSessionAsync(
         userId,
         sessionId,
-        Object.assign(new UseBankQuestionsRequestDto(), { itemPublicIds: ids }),
+        Object.assign(new UseBankQuestionsRequestDto(), {
+          itemPublicIds: ids,
+          ...(source ? { source } : {}),
+        }),
       );
 
     beforeEach(() => {
@@ -479,5 +496,100 @@ describe('QuestionBankService', () => {
         expect(error.message).not.toContain('database secret');
       },
     );
+
+    describe('with source = SYSTEM (shared bank)', () => {
+      const systemItem = (id: string, content: string) => ({
+        publicId: id,
+        content,
+        domain: QuestionDomain.TECHNICAL,
+        difficulty: QuestionDifficulty.HARD,
+        createdAt: new Date('2026-12-19T08:00:00.000Z'),
+        updatedAt: new Date('2026-12-19T08:00:00.000Z'),
+        createdByEmail: 'admin@example.com',
+      });
+
+      beforeEach(() => {
+        getSystemItemsByPublicIds.mockResolvedValue(
+          ok([
+            systemItem(itemIds[1], 'S2'),
+            systemItem(itemIds[0], 'S1'),
+            systemItem(itemIds[2], 'S3'),
+          ]),
+        );
+      });
+
+      it('reads the shared bank, not the callers bank, keeping the chosen order', async () => {
+        const result = await useItems(itemIds, QuestionBankSource.SYSTEM);
+
+        expect(result.isOk()).toBe(true);
+        expect(getSystemItemsByPublicIds).toHaveBeenCalledWith(itemIds);
+        expect(getItemsByPublicIds).not.toHaveBeenCalled();
+        expect(replaceQuestions).toHaveBeenCalledWith(7, [
+          {
+            orderIndex: 1,
+            content: 'S1',
+            domain: 'TECHNICAL',
+            difficulty: 'HARD',
+          },
+          {
+            orderIndex: 2,
+            content: 'S2',
+            domain: 'TECHNICAL',
+            difficulty: 'HARD',
+          },
+          {
+            orderIndex: 3,
+            content: 'S3',
+            domain: 'TECHNICAL',
+            difficulty: 'HARD',
+          },
+        ]);
+      });
+
+      it('uses the personal bank when source is PERSONAL or missing', async () => {
+        await useItems(itemIds, QuestionBankSource.PERSONAL);
+        await useItems(itemIds);
+
+        expect(getItemsByPublicIds).toHaveBeenCalledTimes(2);
+        expect(getSystemItemsByPublicIds).not.toHaveBeenCalled();
+      });
+
+      it('returns 404 and changes nothing when an item is not in the shared bank', async () => {
+        getSystemItemsByPublicIds.mockResolvedValue(
+          ok([systemItem(itemIds[0], 'S1')]),
+        );
+
+        const error = (
+          await useItems(itemIds, QuestionBankSource.SYSTEM)
+        )._unsafeUnwrapErr();
+
+        expect(error.code).toBe(ErrorCode.NotFound);
+        expect(replaceQuestions).not.toHaveBeenCalled();
+      });
+
+      it('checks the session before reading the shared bank', async () => {
+        getGenerationContext.mockResolvedValue(ok(null));
+
+        const error = (
+          await useItems(itemIds, QuestionBankSource.SYSTEM)
+        )._unsafeUnwrapErr();
+
+        expect(error.code).toBe(ErrorCode.NotFound);
+        expect(getSystemItemsByPublicIds).not.toHaveBeenCalled();
+      });
+
+      it('sanitizes a shared bank failure', async () => {
+        getSystemItemsByPublicIds.mockResolvedValue(
+          err(new Error('database secret')),
+        );
+
+        const error = (
+          await useItems(itemIds, QuestionBankSource.SYSTEM)
+        )._unsafeUnwrapErr();
+
+        expect(error.code).toBe(ErrorCode.InternalServerError);
+        expect(error.message).not.toContain('database secret');
+      });
+    });
   });
 });

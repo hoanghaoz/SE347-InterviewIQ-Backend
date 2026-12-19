@@ -1,0 +1,19 @@
+/// One row per call through ILlmProvider (after fallback), for the admin cost page.
+/// Never stores prompts or outputs: only who answered, for what, and how many tokens.
+model LlmUsageLog {
+  id           Int      @id @default(autoincrement())
+  /// Vendor that answered; NULL when every vendor failed.
+  provider     String?  @db.VarChar(20)
+  model        String?  @db.VarChar(100)
+  /// Business label passed by the caller (cv_parse, scoring, ...), 'unknown' when missing.
+  purpose      String   @db.VarChar(50)
+  inputTokens  Int?     @map("input_tokens")
+  outputTokens Int?     @map("output_tokens")
+  latencyMs    Int      @map("latency_ms")
+  success      Boolean
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([createdAt(sort: Desc)])
+  @@index([purpose, createdAt])
+  @@map("llm_usage_logs")
+}

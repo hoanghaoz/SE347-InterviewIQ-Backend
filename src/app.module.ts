@@ -20,6 +20,8 @@ import { ScoringModule } from './modules/scoring/scoring.module';
 import { UserModule } from './modules/user/user.module';
 import { LlmPlaygroundModule } from './modules/llm-playground/llm-playground.module';
 import { QuestionBankModule } from './modules/question-bank/question-bank.module';
+import { LlmUsageModule } from './modules/llm-usage/llm-usage.module';
+import { AdminUsersModule } from './modules/admin-users/admin-users.module';
 import { QuestionGenerationModule } from './modules/question-generation/question-generation.module';
 
 @Module({
@@ -39,6 +41,8 @@ import { QuestionGenerationModule } from './modules/question-generation/question
     LlmPlaygroundModule,
     QuestionGenerationModule,
     QuestionBankModule,
+    LlmUsageModule,
+    AdminUsersModule,
   ],
   controllers: [AppController],
   providers: [

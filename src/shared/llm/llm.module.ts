@@ -6,16 +6,36 @@ import { GroqProvider } from './groq.provider';
 import { LLM_PROVIDER_LOOKUP, type LlmProviderLookup } from './llm.constants';
 import { ILlmProvider } from './llm.provider';
 import { createFallbackLlmProvider } from './llm-provider.factory';
+import { ILlmUsageRecorder } from './llm-usage-recorder';
+import { PrismaLlmUsageRecorder } from './prisma-llm-usage-recorder';
+import { UsageRecordingLlmProvider } from './usage-recording-llm.provider';
 
 @Module({
   providers: [
     GeminiProvider,
     GroqProvider,
     DeepSeekProvider,
+    { provide: ILlmUsageRecorder, useClass: PrismaLlmUsageRecorder },
     {
       provide: ILlmProvider,
-      useFactory: createFallbackLlmProvider,
-      inject: [ConfigService, GeminiProvider, GroqProvider, DeepSeekProvider],
+      useFactory: (
+        config: ConfigService,
+        gemini: GeminiProvider,
+        groq: GroqProvider,
+        deepseek: DeepSeekProvider,
+        recorder: ILlmUsageRecorder,
+      ): ILlmProvider =>
+        new UsageRecordingLlmProvider(
+          createFallbackLlmProvider(config, gemini, groq, deepseek),
+          recorder,
+        ),
+      inject: [
+        ConfigService,
+        GeminiProvider,
+        GroqProvider,
+        DeepSeekProvider,
+        ILlmUsageRecorder,
+      ],
     },
     {
       provide: LLM_PROVIDER_LOOKUP,

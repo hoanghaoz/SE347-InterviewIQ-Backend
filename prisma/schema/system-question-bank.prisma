@@ -1,0 +1,21 @@
+/// Shared question bank curated by admins. Every user can browse it and use its
+/// questions in an interview session; only admins can create, edit or delete items.
+model SystemQuestionBankItem {
+  id          Int                @id @default(autoincrement())
+  publicId    String             @unique @default(uuid()) @map("public_id") @db.Uuid
+  content     String             @db.Text
+  /// SHA-256 of the normalized content (see question-bank/domain/question-content.ts), blocks duplicates.
+  contentHash String             @unique @map("content_hash") @db.VarChar(64)
+  domain      QuestionDomain
+  difficulty  QuestionDifficulty
+  /// Admin who created the item; kept (as NULL) when that account is deleted.
+  createdById Int?               @map("created_by_id")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([domain, difficulty])
+  @@index([createdAt(sort: Desc)])
+  @@map("system_question_bank_items")
+}
