@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { ok, err } from 'neverthrow';
 import { SessionStatus } from '../../../../../generated/prisma/enums';
 import type { Job, JobResult, PgBoss } from 'pg-boss';
+import { getLlmCallerPublicId } from '../../../../shared/llm/llm-caller-context';
 import { AppError, ErrorCode } from '../../../../shared/common/errorCode';
 import { recordMetrics } from '../../../../shared/telemetry/metric-recorder.testing';
 import * as telemetryMetrics from '../../../../shared/telemetry/metrics';
@@ -449,6 +450,21 @@ describe('ScoringWorkerService', () => {
       expect(savedScore?.overallScore).toBe(8.1);
       expect(savedSummary?.scoringModel).toBe('gemini-3.8-flash');
       expect(savedSummary?.promptVersion).toBe('v2.0');
+    });
+
+    it('runs the LLM evaluation with the job user as the LLM caller', async () => {
+      findSessionForScoringMock.mockResolvedValue(ok(mockContext));
+      updateSessionStatusMock.mockResolvedValue(ok(undefined));
+      saveScoringResultMock.mockResolvedValue(ok(undefined));
+      let caller: string | null = null;
+      evaluateSessionMock.mockImplementation(() => {
+        caller = getLlmCallerPublicId();
+        return Promise.resolve(ok(defaultEvaluation));
+      });
+
+      await workerService.handleJob(mockJob);
+
+      expect(caller).toBe(mockUserId);
     });
 
     it('should return early when session is not found in database', async () => {

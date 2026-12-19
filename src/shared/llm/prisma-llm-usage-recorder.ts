@@ -13,15 +13,24 @@ export class PrismaLlmUsageRecorder extends ILlmUsageRecorder {
 
   async record(entry: LlmUsageEntry): Promise<void> {
     try {
+      const { userPublicId, ...fields } = entry;
+      // A missing user must not lose the row, so look the id up instead of using `connect`.
+      const user = userPublicId
+        ? await this.prisma.user.findUnique({
+            where: { publicId: userPublicId },
+            select: { id: true },
+          })
+        : null;
       await this.prisma.llmUsageLog.create({
         data: {
-          provider: entry.provider,
-          model: entry.model,
-          purpose: entry.purpose,
-          inputTokens: entry.inputTokens,
-          outputTokens: entry.outputTokens,
-          latencyMs: entry.latencyMs,
-          success: entry.success,
+          userId: user?.id ?? null,
+          provider: fields.provider,
+          model: fields.model,
+          purpose: fields.purpose,
+          inputTokens: fields.inputTokens,
+          outputTokens: fields.outputTokens,
+          latencyMs: fields.latencyMs,
+          success: fields.success,
         },
       });
     } catch (error) {

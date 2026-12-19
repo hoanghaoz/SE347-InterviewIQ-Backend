@@ -14,6 +14,11 @@ export type LlmUsageEntry = {
   readonly outputTokens: number | null;
   readonly latencyMs: number;
   readonly success: boolean;
+  /**
+   * publicId of the user the call was made for, read from the LLM caller context
+   * (see llm-caller-context.ts); null when there is no signed-in user.
+   */
+  readonly userPublicId: string | null;
 };
 
 /**

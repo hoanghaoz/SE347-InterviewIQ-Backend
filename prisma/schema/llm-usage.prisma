@@ -11,9 +11,15 @@ model LlmUsageLog {
   outputTokens Int?     @map("output_tokens")
   latencyMs    Int      @map("latency_ms")
   success      Boolean
+  /// User whose request (or scoring job) made the call; NULL for calls without a
+  /// signed-in user, rows recorded before this column existed, or a deleted account.
+  userId       Int?     @map("user_id")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([createdAt(sort: Desc)])
   @@index([purpose, createdAt])
+  @@index([userId, createdAt])
   @@map("llm_usage_logs")
 }

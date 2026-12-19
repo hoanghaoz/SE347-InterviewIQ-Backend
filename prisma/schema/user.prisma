@@ -15,6 +15,7 @@ model User {
   questionBankItems      QuestionBankItem[]
   insight                UserInsight?
   createdSystemQuestions SystemQuestionBankItem[]
+  llmUsageLogs           LlmUsageLog[]
 
   @@map("users")
 }

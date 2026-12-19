@@ -4,6 +4,7 @@ import type { PaginationRequest } from '../../../shared/common/pagination';
 import { PrismaService } from '../../../shared/infrastructure/database/prisma.service';
 import {
   ILlmUsageRepository,
+  type LlmUsageGroupFilter,
   type LlmUsageGroupRow,
   type LlmUsageLogFilter,
   type LlmUsageLogPage,
@@ -31,9 +32,29 @@ export class LlmUsageRepository extends ILlmUsageRepository {
   async groupUsage(
     from: Date,
     to: Date,
+    filter: LlmUsageGroupFilter,
   ): Promise<Result<LlmUsageGroupRow[], Error>> {
     try {
-      const rows = await this.prisma.$queryRaw<RawGroupRow[]>`
+      // Tagged templates only (always parameterized, never $queryRawUnsafe).
+      const rows = filter.userPublicId
+        ? await this.prisma.$queryRaw<RawGroupRow[]>`
+        SELECT
+          to_char((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+          purpose,
+          provider,
+          model,
+          success,
+          COUNT(*)::bigint AS calls,
+          COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+          COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens
+        FROM llm_usage_logs
+        WHERE created_at >= ${from} AND created_at < ${to}
+          AND user_id = (
+            SELECT id FROM users WHERE public_id = ${filter.userPublicId}::uuid
+          )
+        GROUP BY 1, purpose, provider, model, success
+        ORDER BY 1`
+        : await this.prisma.$queryRaw<RawGroupRow[]>`
         SELECT
           to_char((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
           purpose,
@@ -72,10 +93,16 @@ export class LlmUsageRepository extends ILlmUsageRepository {
       const where = {
         ...(filter.purpose === undefined ? {} : { purpose: filter.purpose }),
         ...(filter.success === undefined ? {} : { success: filter.success }),
+        ...(filter.userPublicId === undefined
+          ? {}
+          : { user: { publicId: filter.userPublicId } }),
       };
       const [items, totalItems] = await Promise.all([
         this.prisma.llmUsageLog.findMany({
           where,
+          include: {
+            user: { select: { publicId: true, email: true, fullName: true } },
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: (pagination.pageNumber - 1) * pagination.pageSize,
           take: pagination.pageSize,

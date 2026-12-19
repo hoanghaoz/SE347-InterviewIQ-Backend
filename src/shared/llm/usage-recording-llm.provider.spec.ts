@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { err, ok } from 'neverthrow';
 import { AppError, ErrorCode } from '../common/errorCode';
 import type { LlmUsageEntry } from './llm-usage-recorder';
+import { runWithLlmCaller } from './llm-caller-context';
 import { ILlmUsageRecorder } from './llm-usage-recorder';
 import { ILlmProvider } from './llm.provider';
 import type { LlmJsonResult, LlmTextResult } from './llm.types';
@@ -57,6 +58,7 @@ describe('UsageRecordingLlmProvider', () => {
       outputTokens: 30,
       latencyMs: 812,
       success: true,
+      userPublicId: null,
     });
   });
 
@@ -85,6 +87,7 @@ describe('UsageRecordingLlmProvider', () => {
       outputTokens: 60,
       latencyMs: 230,
       success: true,
+      userPublicId: null,
     });
   });
 
@@ -147,6 +150,40 @@ describe('UsageRecordingLlmProvider', () => {
     expect(result._unsafeUnwrap()).toBe(textResult);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('records the user of the current LLM caller context', async () => {
+    generateText.mockResolvedValue(ok(textResult));
+    generateJson.mockResolvedValue(
+      ok({ ...textResult, data: {}, text: undefined }),
+    );
+
+    await runWithLlmCaller('user-1', () =>
+      provider.generateText({ prompt: 'hi', purpose: 'cv_parse' }),
+    );
+    await runWithLlmCaller('user-2', () =>
+      provider.generateJson({ prompt: 'hi', schema: {}, purpose: 'scoring' }),
+    );
+
+    expect(record.mock.calls.map(([entry]) => entry.userPublicId)).toEqual([
+      'user-1',
+      'user-2',
+    ]);
+  });
+
+  it('records the user on failed calls too', async () => {
+    generateText.mockResolvedValue(
+      err(new AppError(ErrorCode.InternalServerError, 'LLM down')),
+    );
+
+    await runWithLlmCaller('user-1', () =>
+      provider.generateText({ prompt: 'hi', purpose: 'cv_parse' }),
+    );
+
+    expect(record.mock.calls[0][0]).toMatchObject({
+      success: false,
+      userPublicId: 'user-1',
+    });
   });
 
   it('never puts the prompt or the output in the recorded entry', async () => {

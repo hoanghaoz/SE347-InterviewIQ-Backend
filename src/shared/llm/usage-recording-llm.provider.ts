@@ -3,6 +3,7 @@ import type { Result } from 'neverthrow';
 import type { AppError } from '../common/errorCode';
 import type { LlmUsageEntry } from './llm-usage-recorder';
 import { ILlmUsageRecorder } from './llm-usage-recorder';
+import { getLlmCallerPublicId } from './llm-caller-context';
 import { ILlmProvider } from './llm.provider';
 import type {
   LlmJsonRequest,
@@ -45,6 +46,7 @@ export class UsageRecordingLlmProvider extends ILlmProvider {
     const startedAt = Date.now();
     const result = await call();
     const purpose = request.purpose ?? 'unknown';
+    const userPublicId = getLlmCallerPublicId();
 
     const entry: LlmUsageEntry = result.isOk()
       ? {
@@ -55,6 +57,7 @@ export class UsageRecordingLlmProvider extends ILlmProvider {
           outputTokens: result.value.usage?.outputTokens ?? null,
           latencyMs: result.value.latencyMs,
           success: true,
+          userPublicId,
         }
       : {
           provider: null,
@@ -64,6 +67,7 @@ export class UsageRecordingLlmProvider extends ILlmProvider {
           outputTokens: null,
           latencyMs: Math.max(0, Math.round(Date.now() - startedAt)),
           success: false,
+          userPublicId,
         };
 
     try {

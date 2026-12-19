@@ -88,11 +88,27 @@ describe('LlmUsageService', () => {
       expect(groupUsage).toHaveBeenCalledWith(
         new Date('2026-12-17T00:00:00.000Z'),
         new Date('2026-12-19T10:00:00.000Z'),
+        {},
       );
       const summary = result._unsafeUnwrap();
       expect(summary.from).toBe('2026-12-17T00:00:00.000Z');
       expect(summary.to).toBe('2026-12-19T10:00:00.000Z');
       expect(summary.days).toBe(3);
+    });
+
+    it('limits the summary to one user when userPublicId is given', async () => {
+      groupUsage.mockResolvedValue(ok([]));
+      const userPublicId = '00000000-0000-4000-8000-000000000001';
+
+      await service.getSummaryAsync(
+        Object.assign(new LlmUsageSummaryQueryDto(), { days: 3, userPublicId }),
+      );
+
+      expect(groupUsage).toHaveBeenCalledWith(
+        new Date('2026-12-17T00:00:00.000Z'),
+        new Date('2026-12-19T10:00:00.000Z'),
+        { userPublicId },
+      );
     });
 
     it('sums totals and counts successful calls that have no price', async () => {
@@ -223,6 +239,11 @@ describe('LlmUsageService', () => {
       outputTokens: 1000,
       latencyMs: 900,
       success: true,
+      user: {
+        publicId: '00000000-0000-4000-8000-000000000001',
+        email: 'an@example.com',
+        fullName: 'Lê Văn An',
+      },
       ...override,
     });
 
@@ -261,9 +282,36 @@ describe('LlmUsageService', () => {
         outputTokens: 1000,
         latencyMs: 900,
         success: true,
+        user: {
+          id: '00000000-0000-4000-8000-000000000001',
+          email: 'an@example.com',
+          fullName: 'Lê Văn An',
+        },
         estimatedCostUsd: 2,
       });
       expect(page.items[1].estimatedCostUsd).toBeNull();
+    });
+
+    it('returns user null for a call without a known user', async () => {
+      listLogs.mockResolvedValue(
+        ok({ items: [log({ user: null })], totalItems: 1 }),
+      );
+
+      const page = (await service.listLogsAsync(logsQuery()))._unsafeUnwrap();
+
+      expect(page.items[0].user).toBeNull();
+    });
+
+    it('filters the logs by user', async () => {
+      listLogs.mockResolvedValue(ok({ items: [], totalItems: 0 }));
+      const userPublicId = '00000000-0000-4000-8000-000000000001';
+
+      await service.listLogsAsync(logsQuery({ userPublicId }));
+
+      expect(listLogs).toHaveBeenCalledWith(
+        { pageNumber: 1, pageSize: 20 },
+        { userPublicId },
+      );
     });
 
     it('gives a failed call no cost even when its model is priced', async () => {

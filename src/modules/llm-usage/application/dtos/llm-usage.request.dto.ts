@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsInt,
   IsOptional,
+  IsUUID,
   IsString,
   Max,
   MaxLength,
@@ -28,6 +29,14 @@ export class LlmUsageSummaryQueryDto {
   @Min(1, { message: 'days must be at least 1' })
   @Max(MAX_USAGE_DAYS, { message: `days must not exceed ${MAX_USAGE_DAYS}` })
   days: number = DEFAULT_USAGE_DAYS;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Only calls made for this user (publicId)',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'userPublicId must be a UUID' })
+  userPublicId?: string;
 }
 
 export class LlmUsageLogsQueryDto {
@@ -68,4 +77,12 @@ export class LlmUsageLogsQueryDto {
   )
   @IsBoolean({ message: 'success must be true or false' })
   success?: boolean;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Only calls made for this user (publicId)',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'userPublicId must be a UUID' })
+  userPublicId?: string;
 }
