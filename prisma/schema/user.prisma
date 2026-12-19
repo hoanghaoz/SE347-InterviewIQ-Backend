@@ -9,11 +9,12 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  refreshTokens     RefreshToken[]
-  cvs               Cv[]
-  interviewSessions InterviewSession[]
-  questionBankItems QuestionBankItem[]
-  insight           UserInsight?
+  refreshTokens          RefreshToken[]
+  cvs                    Cv[]
+  interviewSessions      InterviewSession[]
+  questionBankItems      QuestionBankItem[]
+  insight                UserInsight?
+  createdSystemQuestions SystemQuestionBankItem[]
 
   @@map("users")
 }

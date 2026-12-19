@@ -9,12 +9,14 @@ import {
   IQuestionGenerationRepository,
   type GeneratedQuestion,
 } from '../../../question-generation/domain/repositories/question-generation.repo.interface';
+import { QuestionBankSource } from '../../domain/enums/question-bank-source.enum';
 import { MAX_BANK_ITEMS_PER_USER } from '../../domain/constants/question-bank.constants';
 import {
   QuestionBankFullError,
   QuestionBankUnavailableError,
 } from '../../domain/errors/question-bank.error';
 import { hashQuestionContent } from '../../domain/question-content';
+import { ISystemQuestionBankRepository } from '../../domain/repositories/system-question-bank.repo.interface';
 import {
   IQuestionBankRepository,
   type QuestionBankItemData,
@@ -49,6 +51,8 @@ export class QuestionBankService implements IQuestionBankService {
     private readonly questionBankRepo: IQuestionBankRepository,
     // Reads the session and replaces its question set; owned by the question-generation module.
     private readonly questionRepo: IQuestionGenerationRepository,
+    // Shared bank curated by admins; used when a request picks source SYSTEM.
+    private readonly systemRepo: ISystemQuestionBankRepository,
   ) {}
 
   async listAsync(
@@ -208,10 +212,13 @@ export class QuestionBankService implements IQuestionBankService {
       return err(new AppError(ErrorCode.Conflict, SESSION_LOCKED_MESSAGE));
     }
 
-    const loaded = await this.questionBankRepo.getItemsByPublicIds(
-      userPublicId,
-      request.itemPublicIds,
-    );
+    const loaded =
+      request.source === QuestionBankSource.SYSTEM
+        ? await this.systemRepo.getItemsByPublicIds(request.itemPublicIds)
+        : await this.questionBankRepo.getItemsByPublicIds(
+            userPublicId,
+            request.itemPublicIds,
+          );
     if (loaded.isErr()) {
       return err(
         new AppError(
